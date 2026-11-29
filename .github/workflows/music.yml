@@ -92,6 +92,15 @@ jobs:
       - run: |
           bash scripts/install-runner-packages.sh ffmpeg
           python install_lyrics_dependencies.py
+      - name: Validate bounded songwriter and reviewer decoding grammars
+        run: |
+          python - <<'PYGRAMMAR'
+          from llama_cpp import LlamaGrammar
+          from english_song.writer import grammar, schema, review_schema
+          for spec in (schema(), review_schema()):
+              LlamaGrammar.from_string(grammar(spec), verbose=False)
+          print('Bounded songwriter and editor grammars parsed successfully')
+          PYGRAMMAR
       - uses: actions/cache/restore@v4
         with:
           path: output/english-song-history.json

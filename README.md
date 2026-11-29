@@ -139,3 +139,14 @@ relevant deduplicated tags, story, complete lyrics, AI disclosure and measured v
 chapters. Thumbnails use the actual opening artwork with bright tonal separation,
 strong warm/cool composition and a bold readable song title. No invented artist
 credits, popularity claims or promised CTR gains are added.
+
+### English songwriter length validation
+
+The local llama.cpp decoding grammar now enforces every text field's schema
+minimum/maximum length, including production captions (40–260 characters) and
+editorial issues (8–180 characters). Long review text can no longer pass through
+an unconstrained generic string rule and fail only after an expensive generation.
+If a review still fails structural validation, retry the independent editor up to
+two times using the same lyrics, retaining each report for diagnostics. Honest
+low scores and genuine issues still require a full lyric revision; no review
+issues are discarded or automatically marked as passing.

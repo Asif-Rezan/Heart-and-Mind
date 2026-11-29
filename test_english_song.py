@@ -70,7 +70,30 @@ class EnglishWritingTests(unittest.TestCase):
   grammar=w.grammar(w.review_schema())
   for line in grammar.splitlines():self.assertRegex(line,r'^[A-Za-z0-9-]+ ::=')
   self.assertIn('emotional_arc',grammar);self.assertNotIn('root-scores-emotional_arc ::=',grammar)
-  self.assertIn('root-issues ::= "[" ws (string',grammar)
+  self.assertIn('root-issues ::= "[" ws (root-issues-item',grammar)
+  self.assertIn('char{8,180}',grammar)
+ def test_field_lengths_are_enforced_during_decoding(self):
+  grammar=w.grammar(w.schema())
+  self.assertIn('root-production ::= '+r'"\"" char{40,260} "\""',grammar)
+  self.assertIn('root-title ::= '+r'"\"" char{15,80} "\""',grammar)
+  self.assertIn('char{8,100}',grammar)
+ def test_overlong_review_retries_only_editor_without_rewriting_lyrics(self):
+  malformed=review();malformed['issues']=['Specific editorial concern. '*12]
+  ask=Mock(side_effect=[payload(),malformed,review()])
+  with tempfile.TemporaryDirectory() as d:
+   accepted=w.write(d,'english-song-review-retry',model=ask)
+   self.assertEqual(ask.call_count,3)
+   self.assertEqual(accepted['sections'],payload()['sections'])
+   self.assertIn('Correct only the review JSON formatting',ask.call_args_list[2].args[0])
+   self.assertEqual(accepted['review'],review())
+ def test_valid_critical_review_still_forces_lyric_revision_after_retry(self):
+  malformed=review();malformed['issues']=['A long issue. '*20]
+  critical=review();critical['issues']=['The bridge needs a more concrete image'];critical['scores']['imagery']=2
+  ask=Mock(side_effect=[payload(),malformed,critical,payload(),review()])
+  with tempfile.TemporaryDirectory() as d:
+   w.write(d,'english-song-honest-review',model=ask)
+   self.assertEqual(ask.call_count,5)
+   self.assertIn('bridge needs a more concrete image',ask.call_args_list[3].args[0])
  def test_natural_sections_are_accepted_and_exact_chorus_is_repeated(self):
   p=w.validate_song(song());text=p['lyrics']
   self.assertEqual(text.count('\n'.join(p['sections']['chorus'])),3)

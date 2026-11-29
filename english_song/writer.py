@@ -27,7 +27,10 @@ def grammar(spec):
   name=re.sub(r'[^A-Za-z0-9-]','-',name)
   kind=s['type']
   if 'enum' in s:rule=' | '.join(literal(v) for v in s['enum'])
-  elif kind=='string':return 'string'
+  elif kind=='string':
+   minimum=s.get('minLength',0);maximum=s.get('maxLength')
+   if maximum is None:raise ValueError('Writer text fields require an explicit maximum length')
+   rule='\"\\\"\" char{'+str(minimum)+','+str(maximum)+'} \"\\\"\"'
   elif kind=='integer':rule=' | '.join(json.dumps(str(v)) for v in range(s['minimum'],s['maximum']+1))
   elif kind=='object':
    parts=[literal(k)+' ws ":" ws '+visit(v,name+'-'+k) for k,v in s['properties'].items()]
@@ -53,6 +56,23 @@ def ask(prompt,spec,seed):
  choice=result['choices'][0]
  if choice.get('finish_reason')!='stop':raise ValueError('English songwriter output incomplete')
  return json.loads(choice['message']['content'])
+
+def review_candidate(candidate,root,attempt,seed,model):
+ prompt=('Independently critique this English emotional pop song. Score 1-5 for idiomatic English, emotional arc, memorable hook, singability and concrete imagery. '
+  'List at most five specific defects, each 8-180 characters, including forced rhyme, filler and awkward word stress; empty issues only if release-ready as WRITTEN. '
+  'Do not score the unheard audio. '+json.dumps(candidate))
+ for retry in range(2):
+  critique=model(prompt,review_schema(),seed+retry)
+  atomic(root/f'lyrics-review-{attempt}-{retry}.json',critique)
+  try:
+   validate(critique,review_schema())
+   atomic(root/f'lyrics-review-{attempt}.json',critique)
+   return critique
+  except ValidationError as error:
+   reason='field '+'.'.join(map(str,error.absolute_path))+' violates '+error.validator+'='+str(error.validator_value)[:80]
+   print(json.dumps(dict(stage='English editorial review',attempt=attempt+1,review_attempt=retry+1,reason=reason)),flush=True)
+   prompt+=' Correct only the review JSON formatting: '+reason+'. Keep honest scores and all genuine defects, but express each issue concisely within 180 characters.'
+ raise ValueError('Editorial review JSON failed two attempts; lyrics draft retained')
 
 def english(value):
  value=unicodedata.normalize('NFKC',value)
@@ -121,9 +141,7 @@ def write(root,run_id,seconds=210,voice='female',history=(),request='Original em
    candidate=model(prompt,schema(),seed+attempt);atomic(root/f'lyrics-draft-{attempt}.json',candidate);validate_payload(candidate)
    lyrics=render_lyrics(candidate['sections']);lyric_hash=hashlib.sha256(lyrics.encode()).hexdigest()
    if any(h.get('lyrics_sha256')==lyric_hash or h.get('title','').casefold()==candidate['title'].casefold() or [normalized(x) for x in h.get('chorus',[])]==list(map(normalized,candidate['sections']['chorus'])) for h in history if h.get('run_id')!=run_id):raise ValueError('Song title, chorus or lyrics already reserved')
-   critique=model('Independently critique this English emotional pop song. Score 1-5 for idiomatic English, emotional arc, memorable hook, singability and concrete imagery. '
-    'List specific defects, including forced rhyme, filler and awkward word stress; empty issues only if release-ready as WRITTEN. Do not score the unheard audio. '+json.dumps(candidate),review_schema(),seed+100+attempt)
-   atomic(root/f'lyrics-review-{attempt}.json',critique);validate(critique,review_schema())
+   critique=review_candidate(candidate,root,attempt,seed+100+attempt*10,model)
    if min(critique['scores'].values())<4 or critique['issues']:
     prompt+='\nRewrite a complete improved song addressing these editorial issues: '+json.dumps(critique);continue
    song=dict(candidate,format=VERSION,run_id=run_id,request=request,language='en',duration=seconds,vocal_gender=voice,lyrics=lyrics,lyrics_sha256=lyric_hash,review=critique)
