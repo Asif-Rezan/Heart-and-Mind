@@ -39,3 +39,26 @@ class BackupIntegrationTests(unittest.TestCase):
    store.download.side_effect=lambda identity,path:path.write_bytes(archive)
    restore_video(root,'123',store,state)
    self.assertEqual((root/'video.mp4').read_bytes(),source)
+
+class LargeWindowRegressionTests(unittest.TestCase):
+ def test_archive_above_old_two_megabyte_limit(self):
+  import os
+  with tempfile.TemporaryDirectory() as directory:
+   root=Path(directory);source=root/'source';source.write_bytes(os.urandom(4*1024*1024))
+   receipt=pack(source,root/'archive')
+   unpack(root/'archive',root/'restored',receipt['source_sha256'],receipt['source_size'])
+   self.assertEqual(source.read_bytes(),(root/'restored').read_bytes())
+ def test_production_two_gib_window_header_is_accepted(self):
+  import zstandard as zstd,hashlib
+  from relaxation.archive import decoded_checksum
+  with tempfile.TemporaryDirectory() as directory:
+   archive=Path(directory)/'archive'
+   params=zstd.ZstdCompressionParameters.from_level(1,window_log=31,force_max_window=True,write_content_size=False)
+   with archive.open('wb') as dst,zstd.ZstdCompressor(compression_params=params).stream_writer(dst) as writer:
+    writer.write(b'window regression')
+   self.assertEqual(zstd.get_frame_parameters(archive.read_bytes()).window_size,2**31)
+   self.assertEqual(decoded_checksum(archive),(hashlib.sha256(b'window regression').hexdigest(),17))
+ def test_archive_failure_has_safe_operation_diagnostic(self):
+  from relaxation.archive import ArchiveError
+  from relaxation.publication import failure_record
+  self.assertEqual(failure_record('youtube',ArchiveError('compress_verify'))['code'],'lossless_archive_failed')

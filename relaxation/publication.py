@@ -24,6 +24,9 @@ def require_config(fields):
 
 def failure_record(stage,error):
  record=dict(stage=stage,error_type=type(error).__name__)
+ from .archive import ArchiveError
+ if isinstance(error,ArchiveError):
+  record.update(code='lossless_archive_failed',operation=error.operation);return record
  safe_runtime={'Free storage allowance nearly full; no paid upgrade will be requested':'drive_storage_full','Cannot verify free storage allowance; stop before upload':'drive_quota_unknown','Wrong Drive account':'drive_account_mismatch','Workflow storage must be private to its owner':'drive_privacy_guard','Drive upload checksum or size verification failed':'drive_checksum_failed','Duplicate checkpoint files require reconciliation':'duplicate_drive_checkpoint','Drive file ID differs from reserved upload identity':'drive_upload_identity_mismatch'}
  if type(error) is RuntimeError and str(error) in safe_runtime:
   record.update(code=safe_runtime[str(error)]);return record
