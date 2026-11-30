@@ -13,7 +13,11 @@ class MigrationTests(unittest.TestCase):
   old=yaml.safe_load(Path('.github/workflows/music.yml').read_text())
   events=new.get('on',new.get(True));old_events=old.get('on',old.get(True))
   self.assertEqual(events['schedule'],[{'cron':'0 21 * * *'}]);self.assertNotIn('schedule',old_events)
-  self.assertIn('vars.ENGLISH_SONG_PUBLISH_ENABLED',new['env']['ENGLISH_SONG_PUBLISH_ENABLED'])
+  self.assertIn("github.event_name != 'workflow_dispatch' || inputs.publish",new['env']['ENGLISH_SONG_PUBLISH_ENABLED'])
+  self.assertTrue(events['workflow_dispatch']['inputs']['publish']['default'])
+  self.assertNotIn('if',new['jobs']['preflight'])
+  for name in ('ENGLISH_SONG_FACEBOOK_ENABLED','ENGLISH_SONG_CLEANUP_ENABLED'):
+   self.assertEqual(new['env'][name],new['env']['ENGLISH_SONG_PUBLISH_ENABLED'])
   self.assertIn('vars.FACEBOOK_PAGE_ID',new['jobs']['facebook']['env']['FACEBOOK_PAGE_ID'])
   self.assertNotIn('UCztvMrNCT34DO3DtzLPgWaw',str(new));self.assertNotIn('297892583408910',str(new))
   self.assertEqual(new['jobs']['images']['strategy']['max-parallel'],20)

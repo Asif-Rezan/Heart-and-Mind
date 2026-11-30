@@ -34,14 +34,13 @@ It uses this repository's `YOUTUBE_TOKEN_JSON`, `EXPECTED_CHANNEL_ID`,
 `DRIVE_FOLDER_ID`. The existing `SongStore` private child folder, ownership/quota
 checks and resumable YouTube/Facebook upload clients remain in use.
 
-The existing `ENGLISH_SONG_*` variable names are deliberately retained for compatibility:
-
-- `ENGLISH_SONG_PUBLISH_ENABLED=true` plus dispatch `publish=true` (or a daily
-  scheduled event) enables YouTube publication. Preview dispatches stay unpublished.
-- `ENGLISH_SONG_FACEBOOK_ENABLED=true` also enables this project's Facebook Page.
-- `ENGLISH_SONG_CLEANUP_ENABLED` defaults on in the workflow for enabled publication;
-  `false` retains media. `ENGLISH_SONG_AUTOMATION_ENABLED=false` pauses daily runs.
-- Dispatch `backup_to_drive=true` permits private backup without publishing.
+The existing `ENGLISH_SONG_*` runtime variable names are retained for compatibility
+with the guarded publication clients. The active relaxation workflow now explicitly
+enables YouTube, Facebook, private backup and verified cleanup for marker-triggered
+full runs and daily scheduled runs. Manual dispatch defaults `publish=true`;
+uncheck it only for an intentional unpublished preview. The old repository-level
+English-song enable/pause flags no longer silently disable this relaxation workflow.
+To pause daily relaxation generation, remove its schedule or disable the workflow.
 
 The new episode uses separate `relaxation/*` keys inside the same private folder.
 AI history/planning checkpoints, metadata, media hashes and platform IDs are kept.
@@ -68,7 +67,7 @@ GitHub may delay scheduled starts.
 
 Run **Heart and Mind · relaxing piano and natural rain** in Actions for the new
 niche. A marker update at `.generation/relaxation-production-request.json` on main
-also starts a generation preview; it does not override publishing enable flags.
+also starts full generation with YouTube/Facebook publishing and verified cleanup.
 No new full run is started merely by deploying code changes.
 
 Local CLI entry points:
@@ -83,7 +82,7 @@ python -m relaxation.production assemble --out output/relaxation-production
 
 `relaxation.publication` provides preflight/youtube/facebook/cleanup/restore using
 the original numeric Actions episode ID. These commands retain the same existing
-publication flags. Use the original ID when recovering so upload receipts are reused.
+runtime publication flags. Use the original ID when recovering so upload receipts are reused.
 For Drive restore, `ENGLISH_SONG_PUBLISH_ENABLED` or explicit backup must be enabled.
 Never rerun an ambiguous insert without reconciling the existing platform upload.
 

@@ -12,14 +12,11 @@ env:
   OMP_NUM_THREADS: '4'
   MKL_NUM_THREADS: '4'
   UPLOAD_MODE: public
-  ENGLISH_SONG_PUBLISH_ENABLED: ${{ (inputs.publish || github.event_name == 'schedule') && vars.ENGLISH_SONG_PUBLISH_ENABLED
-    == 'true' && 'true' || 'false' }}
-  ENGLISH_SONG_FACEBOOK_ENABLED: ${{ (inputs.publish || github.event_name == 'schedule') && vars.ENGLISH_SONG_PUBLISH_ENABLED
-    == 'true' && vars.ENGLISH_SONG_FACEBOOK_ENABLED == 'true' && 'true' || 'false' }}
-  ENGLISH_SONG_CLEANUP_ENABLED: ${{ (inputs.publish || github.event_name == 'schedule') && vars.ENGLISH_SONG_PUBLISH_ENABLED
-    == 'true' && vars.ENGLISH_SONG_CLEANUP_ENABLED != 'false' && 'true' || 'false' }}
-  ENGLISH_SONG_DRIVE_BACKUP: ${{ (inputs.backup_to_drive || ((inputs.publish || github.event_name == 'schedule') && vars.ENGLISH_SONG_PUBLISH_ENABLED
-    == 'true')) && 'true' || 'false' }}
+  ENGLISH_SONG_PUBLISH_ENABLED: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && 'true' || 'false' }}
+  ENGLISH_SONG_FACEBOOK_ENABLED: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && 'true' || 'false' }}
+  ENGLISH_SONG_CLEANUP_ENABLED: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && 'true' || 'false' }}
+  ENGLISH_SONG_DRIVE_BACKUP: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish || inputs.backup_to_drive) &&
+    'true' || 'false' }}
   VIDEO_LANGUAGE: en
   AUDIO_LANGUAGE: en
   VIDEO_CATEGORY_ID: '10'
@@ -35,7 +32,6 @@ jobs:
         python-version: '3.12'
     - run: pip install -r requirements.txt
     - run: python -u -m relaxation.publication preflight --episode "$GITHUB_RUN_ID"
-    if: github.event_name != 'schedule' || vars.ENGLISH_SONG_AUTOMATION_ENABLED != 'false'
     env:
       DRIVE_TOKEN_JSON: ${{ secrets.DRIVE_TOKEN_JSON }}
       DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
@@ -464,9 +460,9 @@ jobs:
   workflow_dispatch:
     inputs:
       publish:
-        description: Use existing Heart and Mind publication enable flags
+        description: Publish to Heart and Mind YouTube and Facebook; uncheck only for an explicit preview
         type: boolean
-        default: false
+        default: true
       backup_to_drive:
         description: Optional private backup when publishing is off
         type: boolean
