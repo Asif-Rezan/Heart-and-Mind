@@ -9,6 +9,30 @@ from .store import Store
 MEDIA=('video.mp4','thumbnail.jpg')
 ESSENTIALS=('plan.json','metadata.json','production-report.json')
 
+CORE_CONFIG=('DRIVE_TOKEN_JSON','DRIVE_FOLDER_ID','YOUTUBE_TOKEN_JSON','EXPECTED_CHANNEL_ID')
+FACEBOOK_CONFIG=('FACEBOOK_PAGE_ACCESS_TOKEN','FACEBOOK_PAGE_ID')
+
+class ConfigurationError(RuntimeError):
+ def __init__(self,fields):
+  self.fields=list(fields)
+  super().__init__('Required publication configuration is missing')
+
+def missing_config(fields):return [name for name in fields if not os.getenv(name,'').strip()]
+def require_config(fields):
+ missing=missing_config(fields)
+ if missing:raise ConfigurationError(missing)
+
+def failure_record(stage,error):
+ record=dict(stage=stage,error_type=type(error).__name__)
+ if isinstance(error,ConfigurationError):record.update(code='missing_configuration',fields=error.fields)
+ else:
+  from google.auth.exceptions import RefreshError
+  if isinstance(error,RefreshError):record.update(code='google_authorization_refresh_failed',action='Renew this repository Google OAuth credentials')
+  else:
+   status=getattr(getattr(error,'resp',None),'status',None)
+   if isinstance(status,int):record.update(code='platform_api_failed',http_status=status)
+ return record
+
 def settings():
  result=song_settings();result.update(paid_product_placement=False)
  return result
@@ -37,16 +61,24 @@ def verify_media(root,plan):
 
 def preflight():
  if not enabled('PUBLISH_ENABLED'):return {'publishing':False}
- for name in ('DRIVE_TOKEN_JSON','DRIVE_FOLDER_ID','YOUTUBE_TOKEN_JSON','EXPECTED_CHANNEL_ID'):required(name)
+ require_config(CORE_CONFIG)
+ print(json.dumps(dict(stage='preflight',check='youtube_channel')),flush=True)
  from pipeline import youtube_client
  client=youtube_client()
  channels=client.channels().list(part='status',mine=True).execute(num_retries=3).get('items',[])
  if len(channels)!=1 or channels[0].get('status',{}).get('longUploadsStatus') in ('disallowed','eligible'):raise ValueError('Enable long YouTube uploads before a three-hour episode')
- if enabled('FACEBOOK_ENABLED'):
-  import facebook_publish as fb
-  fb.PAGE_ID=required('FACEBOOK_PAGE_ID');fb.Facebook(required('FACEBOOK_PAGE_ACCESS_TOKEN')).verify_page()
  Store()
- return {'publishing':True,'facebook':enabled('FACEBOOK_ENABLED')}
+ report=dict(publishing=True,youtube='verified',drive='verified',facebook_required=enabled('FACEBOOK_ENABLED'),facebook='not_requested')
+ if enabled('FACEBOOK_ENABLED'):
+  missing=missing_config(FACEBOOK_CONFIG)
+  if missing:
+   report.update(facebook='configuration_pending',missing=missing)
+   print('::warning::Facebook publication is pending missing configuration: '+', '.join(missing)+'. YouTube generation/publication can continue; Drive cleanup remains blocked until required Facebook publication is verified.',flush=True)
+  else:
+   import facebook_publish as fb
+   fb.PAGE_ID=required('FACEBOOK_PAGE_ID');fb.Facebook(required('FACEBOOK_PAGE_ACCESS_TOKEN')).verify_page()
+   report['facebook']='verified'
+ return report
 
 def backup(root,episode,plan,store,state,save):
  identity=digest(plan)
@@ -101,7 +133,10 @@ def cleanup(root,episode,store,state,save):
 
 def run(stage,episode,root):
  base(episode)
- if stage=='preflight':return preflight()
+ if stage=='preflight':
+  report=preflight();atomic(Path(root)/'preflight-report.json',report)
+  return report
+ if stage=='facebook' and enabled('PUBLISH_ENABLED') and enabled('FACEBOOK_ENABLED'):require_config(FACEBOOK_CONFIG)
  if not backup_enabled():return {'disabled':True}
  root=Path(root);root.mkdir(parents=True,exist_ok=True);store=Store();key=base(episode)+'/state.json';state=store.load(key,{})
  def save():atomic(root/'publication.json',state);store.save(key,state)
@@ -144,4 +179,6 @@ if __name__=='__main__':
  try:print(json.dumps(run(a.stage,a.episode,a.root)))
  except Exception as error:
   # Never print API bodies, authorization strings or local credentials.
-  print(json.dumps(dict(stage=a.stage,error_type=type(error).__name__)),flush=True);raise SystemExit(1)
+  report=failure_record(a.stage,error)
+  atomic(a.root/'publication-failure.json',report)
+  print(json.dumps(report),flush=True);raise SystemExit(1)

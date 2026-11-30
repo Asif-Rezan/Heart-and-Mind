@@ -88,3 +88,24 @@ Never rerun an ambiguous insert without reconciling the existing platform upload
 
 The previous niche documentation is retained in
 [the English-song archive](docs/archive/before-relaxation-2026-11-30-README.md).
+
+## Publishing preflight diagnostics
+
+Preflight checks YouTube ownership/long-upload capability and private Drive access
+with the real repository credentials. Missing core configuration stops immediately
+with the exact missing field names; credentials and API response bodies are never
+printed. A missing Facebook token/Page ID is reported as `configuration_pending`,
+not as a verified Facebook connection. YouTube generation/publication may continue.
+Facebook remains required in the saved episode receipt, so missing/unverified
+Facebook publication always retains Drive media and blocks cleanup.
+
+The preflight artifact contains only safe check results/configuration field names.
+Use this repository's Actions secret `FACEBOOK_PAGE_ACCESS_TOKEN` and Actions
+variable `FACEBOOK_PAGE_ID` for Facebook. A reference project's documentation or
+a configured token in another repository does not supply credentials to this one.
+
+After supplying Facebook configuration, use **Recover Heart and Mind relaxation
+publishing**, stage `facebook`, with the original generation run ID. It publishes
+the saved, checksum-verified Drive video and then performs fresh guarded cleanup,
+without repeating AI generation. Use `youtube` only to resume a saved YouTube
+upload (ambiguous inserts still stop); `cleanup` only retries verified deletion.
