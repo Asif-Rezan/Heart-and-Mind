@@ -37,3 +37,17 @@ class PreflightTests(unittest.TestCase):
  def test_preflight_writes_live_check_report(self):
   with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,self.env(),clear=True),patch('pipeline.youtube_client',return_value=self.client()),patch.object(pub,'Store'):
    report=pub.run('preflight','123',Path(tmp));self.assertEqual(json.loads((Path(tmp)/'preflight-report.json').read_text()),report)
+
+class FacebookPauseTests(unittest.TestCase):
+ def test_paused_facebook_never_reads_credentials_or_drive(self):
+  with patch.dict(os.environ,{'ENGLISH_SONG_PUBLISH_ENABLED':'true','ENGLISH_SONG_FACEBOOK_ENABLED':'false'},clear=True),patch.object(pub,'Store') as store,patch.object(pub,'require_config') as require:
+   report=pub.run('facebook','123',Path('/unused'))
+  self.assertTrue(report['disabled']);store.assert_not_called();require.assert_not_called()
+ def test_new_backup_does_not_require_paused_facebook(self):
+  from relaxation.publication import backup,ESSENTIALS
+  with tempfile.TemporaryDirectory() as directory:
+   root=Path(directory);(root/'video.mp4').write_bytes(b'video'*1000);(root/'thumbnail.jpg').write_bytes(b'thumbnail')
+   for name in ESSENTIALS:(root/name).write_text('{}')
+   store=Mock();store.upload.side_effect=lambda path,key:{'id':path.name};state={}
+   with patch.dict(os.environ,{'ENGLISH_SONG_PUBLISH_ENABLED':'true','ENGLISH_SONG_FACEBOOK_ENABLED':'false'},clear=True):backup(root,'123',{},store,state,lambda:None)
+   self.assertFalse(state['facebook_required']);self.assertTrue(state['backup_complete'])

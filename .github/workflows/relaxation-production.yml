@@ -13,7 +13,7 @@ env:
   MKL_NUM_THREADS: '4'
   UPLOAD_MODE: public
   ENGLISH_SONG_PUBLISH_ENABLED: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && 'true' || 'false' }}
-  ENGLISH_SONG_FACEBOOK_ENABLED: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && 'true' || 'false' }}
+  ENGLISH_SONG_FACEBOOK_ENABLED: 'false' # Temporarily paused by owner
   ENGLISH_SONG_CLEANUP_ENABLED: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && 'true' || 'false' }}
   ENGLISH_SONG_DRIVE_BACKUP: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish || inputs.backup_to_drive) &&
     'true' || 'false' }}
@@ -429,7 +429,7 @@ jobs:
       FACEBOOK_PAGE_ACCESS_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
       FACEBOOK_PAGE_ID: ${{ vars.FACEBOOK_PAGE_ID }}
   facebook:
-    name: Publish and verify Facebook
+    name: Facebook publishing (paused)
     needs: youtube
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -450,8 +450,9 @@ jobs:
       FACEBOOK_PAGE_ACCESS_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
       FACEBOOK_PAGE_ID: ${{ vars.FACEBOOK_PAGE_ID }}
   cleanup:
-    name: Clean Drive after both publications
-    needs: facebook
+    name: Clean Drive after required publications
+    needs: [youtube, facebook]
+    if: ${{ always() && needs.youtube.result == 'success' && (needs.facebook.result == 'success' || needs.facebook.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     concurrency:
@@ -479,7 +480,7 @@ jobs:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish to Heart and Mind YouTube and Facebook; uncheck only for an explicit preview
+        description: Publish to Heart and Mind YouTube (Facebook paused); uncheck only for an explicit preview
         type: boolean
         default: true
       backup_to_drive:

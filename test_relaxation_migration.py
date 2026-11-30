@@ -16,13 +16,14 @@ class MigrationTests(unittest.TestCase):
   self.assertIn("github.event_name != 'workflow_dispatch' || inputs.publish",new['env']['ENGLISH_SONG_PUBLISH_ENABLED'])
   self.assertTrue(events['workflow_dispatch']['inputs']['publish']['default'])
   self.assertNotIn('if',new['jobs']['preflight'])
-  for name in ('ENGLISH_SONG_FACEBOOK_ENABLED','ENGLISH_SONG_CLEANUP_ENABLED'):
-   self.assertEqual(new['env'][name],new['env']['ENGLISH_SONG_PUBLISH_ENABLED'])
+  self.assertEqual(new['env']['ENGLISH_SONG_FACEBOOK_ENABLED'],'false')
+  self.assertEqual(new['env']['ENGLISH_SONG_CLEANUP_ENABLED'],new['env']['ENGLISH_SONG_PUBLISH_ENABLED'])
   self.assertIn('vars.FACEBOOK_PAGE_ID',new['jobs']['facebook']['env']['FACEBOOK_PAGE_ID'])
   self.assertNotIn('UCztvMrNCT34DO3DtzLPgWaw',str(new));self.assertNotIn('297892583408910',str(new))
   self.assertEqual(new['jobs']['images']['strategy']['max-parallel'],20)
   self.assertEqual(new['jobs']['images']['strategy']['matrix']['shard'],list(range(20)))
-  self.assertEqual(new['jobs']['cleanup']['needs'],'facebook')
+  self.assertEqual(new['jobs']['cleanup']['needs'],['youtube','facebook'])
+  self.assertIn("needs.youtube.result == 'success'",new['jobs']['cleanup']['if'])
  def test_original_flags_keep_preview_nonpublishing(self):
   with patch.dict(os.environ,{'ENGLISH_SONG_PUBLISH_ENABLED':'false','ENGLISH_SONG_DRIVE_BACKUP':'false','PUBLISH_ENABLED':'true'}),patch.object(pub,'Store',side_effect=AssertionError('cloud write')):
    self.assertEqual(pub.run('youtube','123',Path('/unused')),{'disabled':True})

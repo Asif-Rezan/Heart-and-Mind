@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 env:
   ENGLISH_SONG_PUBLISH_ENABLED: 'true'
-  ENGLISH_SONG_FACEBOOK_ENABLED: 'true'
+  ENGLISH_SONG_FACEBOOK_ENABLED: 'false' # Temporarily paused by owner
   ENGLISH_SONG_CLEANUP_ENABLED: 'true'
   ENGLISH_SONG_DRIVE_BACKUP: 'true'
   UPLOAD_MODE: public
@@ -90,7 +90,7 @@ jobs:
           fi
           python -u -m relaxation.publication youtube --episode "$EPISODE"
       - name: Publish and verify Facebook (requires this repository's Page credentials)
-        if: steps.source.outputs.stage != 'cleanup'
+        if: steps.source.outputs.stage != 'cleanup' && env.ENGLISH_SONG_FACEBOOK_ENABLED == 'true'
         env:
           EPISODE: ${{ steps.source.outputs.episode }}
         run: python -u -m relaxation.publication facebook --episode "$EPISODE"

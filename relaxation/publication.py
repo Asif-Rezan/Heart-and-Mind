@@ -191,7 +191,9 @@ def run(stage,episode,root):
  if stage=='preflight':
   report=preflight();atomic(Path(root)/'preflight-report.json',report)
   return report
- if stage=='facebook' and enabled('PUBLISH_ENABLED') and enabled('FACEBOOK_ENABLED'):require_config(FACEBOOK_CONFIG)
+ if stage=='facebook':
+  if not enabled('PUBLISH_ENABLED') or not enabled('FACEBOOK_ENABLED'):return {'disabled':True,'reason':'facebook_paused'}
+  require_config(FACEBOOK_CONFIG)
  if not backup_enabled():return {'disabled':True}
  root=Path(root);root.mkdir(parents=True,exist_ok=True);store=Store();key=base(episode)+'/state.json';state=store.load(key,{})
  def save():atomic(root/'publication.json',state);store.save(key,state)
