@@ -109,3 +109,30 @@ publishing**, stage `facebook`, with the original generation run ID. It publishe
 the saved, checksum-verified Drive video and then performs fresh guarded cleanup,
 without repeating AI generation. Use `youtube` only to resume a saved YouTube
 upload (ambiguous inserts still stop); `cleanup` only retries verified deletion.
+
+## Continuous rain, scene variety and wildlife
+
+Rain is composited as a separate shared layer after each background dissolve,
+with periodic trajectories over ten-second clip boundaries. Incoming scenery
+pre-rolls during the dissolve instead of blending into a frozen frame.
+
+The reference project's composition/thumbnail/search improvements are included:
+100 AI images use balanced foreground subjects and shot scales, titles enforce
+a relevant uppercase mood power word, thumbnail copy invites discovery without
+repeating the title, and large text highlights a complementary-colour keyword.
+`thumbnail-design.json` records the chosen text placement and accent. New upload
+metadata is checked for English, Music category 10, AI disclosure, not made for
+kids and no paid promotion before the existing publication readback checks.
+
+Heart and Mind additionally includes calm, photorealistic animal subjects in
+roughly two thirds of new image prompts, with scenery-only views between them.
+Episode habitat briefs vary among South Asian, Amazon and Central African
+rainforests. The animal catalog follows the selected habitat: elephants in
+appropriate Asian/African forests, snakes, wild cats, birds, monkeys, deer-like
+forest animals, butterflies and other local wildlife. Domestic cats appear in
+quiet outdoor forest-edge sanctuary gardens, never as deep-wild-forest animals.
+No mixed-continent collections, attack scenes, predation or distress are requested.
+Each still image is generated independently by AI; animals are photographic
+subjects with gentle compositing effects, not newly simulated animal animation.
+The soundtrack remains instrumental piano plus rain, with no promised animal calls.
+Publishing accounts, default-on schedule and guarded Drive cleanup remain unchanged.

@@ -43,6 +43,8 @@ def validate(data,history,seconds=60,image_count=6):
 def generate(out,run,seed_fn,seconds=60,image_count=6):
  from .store import Store
  from lyrics_cpu import request_story,MODEL_ID
+ from .wildlife import region_for,apply_wildlife
+ wildlife_region=region_for(seed_fn(run,552))
  store=Store();key='relaxation/ideas.json';history=store.load(key,INITIAL_HISTORY)
  checkpoint=f'relaxation/{"previews" if seconds==60 else "production-drafts"}/{run}/plan.json';saved=store.load(checkpoint,None)
  if saved and not saved.get('planning_in_progress'):
@@ -55,18 +57,18 @@ def generate(out,run,seed_fn,seconds=60,image_count=6):
   prompt=('Create ONE original one-minute relaxation music preview, adults/general audience. '
    'Niche stays calming piano music and nature rain ambience. Fresh idea, title, description, search-specific tags, setting, lighting, palette, six scene views and thumbnail headline. '
    'All six views MUST belong to ONE coherent physical environment, weather and lighting, like six views of the same peaceful place. '
-   'Choose a NEW environment/concept unlike the history; choose beautiful Amazon-inspired tropical rainforest, lush jungle riverbanks, emerald fern valleys, ancient rainforest trees or a peaceful tropical forest stream. Vary the location and viewpoint within this nature niche. '
+   'Choose a NEW environment/concept unlike the history; choose beautiful tropical rainforest, lush jungle riverbanks, emerald fern valleys, ancient rainforest trees or a peaceful tropical forest stream. Vary the location and viewpoint within this nature niche. '
    'All scenes outdoors with gentle rain; no people, no indoor shelter/windows. No unrelated travel montage. '
    'Keep MUSIC STYLE gentle sparse felt piano and warm pads, slow tempo, no drums, no vocals, no speech, no sudden loud notes. This successful piano style is required, but compose a new melody. '
    'The rain prompt must describe only soft steady rain on leaves or water, no music, voices or thunder. '
    'For every view, water_region specifies a conservative LOWER image region containing calm pond/lake water suitable for tiny ripples; use none for dry ground, rocks, strong waterfalls or flowing creeks. '
    'Use varied slow camera movements. Six scenes of ten seconds each. Do not put the duration in the title. Use one compelling mood power word such as CALM, PEACEFUL or SOOTHING; no cure, treatment, guaranteed sleep, frequency claims or fabricated research. '
    'Description is original prose; timestamps will be added. Tags are 8-15 unique relevant search phrases under 450 total characters. '
-   'Thumbnail headline is 2-3 concise words, coherent with title, not sensational medical claims. concept_id is a meaningful unique slug. '
+   'Thumbnail headline is 2-4 concise words, coherent with title, not sensational medical claims. concept_id is a meaningful unique slug. '
    'Creative seed '+str(seed_fn(run,500))+'. Avoid recent episode concepts and similar titles: '+json.dumps(history[-30:]))
   if seconds>60:
    prompt=('Create a fresh THREE-HOUR relaxation piano and nature-rain video package, not a one-minute preview. '
-    'Stay in the calming piano and nature ambience niche. Choose ONE coherent outdoor setting, lighting, gentle rainy weather and colour palette, different from recent history. Focus on beautiful jungle and Amazon-inspired rainforest nature: lush green trees, fern-lined streams, layered canopy and peaceful river views. '
+    'Stay in the calming piano and nature ambience niche. Choose ONE coherent outdoor setting, lighting, gentle rainy weather and colour palette, different from recent history. Focus on beautiful jungle and habitat-appropriate rainforest nature: lush green trees, fern-lined streams, layered canopy and peaceful river views. '
     'Write an original concise search-specific title WITHOUT duration, original description, 8-15 unique relevant SEO tags under 450 combined characters, meaningful concept_id, environment, lighting, palette, '
     'gentle sparse felt piano/warm pads music_prompt, steady gentle rain_prompt, thumbnail brief, TWENTY distinct reusable scene views, and TWELVE chapter_titles. '
     'Chapters start every 15 minutes. They describe visual/mood progression within this same setting; do not claim ocean/waterfall/birds audio unless it is actually present. '
@@ -79,9 +81,15 @@ def generate(out,run,seed_fn,seconds=60,image_count=6):
   if seconds>60 and image_count>20:
    prompt=prompt.replace('TWENTY distinct reusable scene views','the first TWENTY distinct anchor scene views of a 100-image pool').replace('20 AI images are reused','100 AI images will be reused')
   prompt+=' Rain sound is a licensed real field recording, not AI synthesis; do not claim AI-generated rain. A short rain-source credit will be appended to the description automatically; do not write your own credit or production disclaimer.'
-  prompt+=' Thumbnail: choose the most beautiful wide jungle composition with a strong foreground tree/fern or clear river leading line, layered green canopy and luminous natural daylight. Keep clean space for 2-3 large bold headline words. Avoid muddy clutter, excessive mist and artificial colour casts.'
+  prompt+=' Thumbnail: choose the most beautiful wide jungle composition with a strong foreground tree/fern or clear river leading line, layered green canopy and luminous natural daylight. Keep clean space for 2-4 large bold headline words. Avoid muddy clutter, excessive mist and artificial colour casts.'
+  prompt+=' Visual variety: do not write twenty almost identical river/fern pictures. Balance wide river bends, open forest glades, giant tree roots, layered canopy vistas, rain-leaf close-ups, moss-covered rocks, quiet reflecting pools, winding forest paths and small rock cascades (visual only). Within the same plausible rainforest region and weather, vary shot scale, dominant foreground subject, river geometry, focal point and camera elevation. Avoid repeating one centered stream composition.'
+  prompt+=' Thumbnail/title pairing: the title supplies clear piano/rain search intent; the thumbnail invites discovery of a beautiful place or sensory moment without repeating the title. Think of three headline ideas, choose the strongest episode-specific 2-4 word invitation/curiosity gap. Avoid generic labels like PEACEFUL RAIN, CALM MUSIC or RELAXING PIANO, miracle claims, fear bait, fake secrets or promises the video cannot fulfil. Use scenic invitations such as BEYOND THE CANOPY or FOLLOW THE RAIN only when the actual imagery supports them; create new wording for this episode.'
+  curiosity_angles=['invite a quiet journey beyond a visible natural frame','invite the viewer to follow a river leading line into the forest','focus on a beautiful small rain detail viewers could overlook','contrast the lush wild setting with a peaceful listening moment','invite discovery around a visible river bend','invite exploration of layers beneath a majestic canopy']
+  prompt+=' This episode thumbnail creative angle: '+curiosity_angles[seed_fn(run,551)%len(curiosity_angles)]+'. Keep it truthful to the selected image and distinct from recent thumbnail wording: '+json.dumps([row.get('thumbnail','') for row in history[-20:]])
+  prompt+=' Search packaging: use the main accurate piano/rain search intent within the first 60 title characters, then a distinctive scene or mood; avoid repetitive keyword strings. Description opening should clearly name gentle piano music, recorded rain sounds and this actual forest setting. Use complementary long-tail tags rather than variations of the same phrase.'
   prompt+=' Visual art direction: '+ART_DIRECTION+' Use natural photographic exposure and lifelike colours; keep consistent real-world weather and lighting across all views.'
   prompt+=' SEO: write for people searching for relaxing piano music with gentle rain and nature sounds. Lead the title with a clear relevant search phrase, then this episode-specific jungle setting or emotional benefit; do not include 3 Hours, 180 Minutes or other duration text; keep it readable and original, with one uppercase mood word. The first two description sentences must naturally explain the actual piano, recorded rain, beautiful forest setting. Add 3-5 relevant lowercase hashtags at the end; no sound credits, technical production disclaimers or medical disclaimers in the description. Include relevant relaxation, reading, study or unwinding use cases only when appropriate; no guaranteed outcomes, keyword stuffing, fabricated claims or invented audio. Tags should combine a few accurate broad terms with setting-specific long-tail searches. Chapter titles should each be distinct, readable search-friendly phrases describing this chapter’s actual nature views or calm piano/rain mood, not a repeated keyword list. Never label chapters ocean, waterfall, birds or other sound sources not present in the audio.'
+  prompt+=' Wildlife visual direction: this episode is set in '+wildlife_region[1]+'. Keep all animals geographically appropriate. Include calm, photorealistic wildlife encounters with correct anatomy and natural scale: '+', '.join(brief for _,brief in wildlife_region[2])+'. Alternate animal-focused scenes and beautiful scenery-only views. Domestic cats appear only in the outdoor forest-edge sanctuary garden, not deep wild habitat. No attacking poses, predation, distress, gore, scary snake close-ups, human-like expressions or mixed-continent animal collections. Animals are visual subjects only: the soundtrack remains piano and recorded rain, with no promised animal calls. Choose a compelling, truthful animal/scenic curiosity phrase for the thumbnail if appropriate.'
   planning_count=min(image_count,20) if seconds>60 else image_count
   schema=schema_for(seconds,planning_count)
   errors=[];diagnostics=[]
@@ -132,7 +140,7 @@ def generate(out,run,seed_fn,seconds=60,image_count=6):
    batch_schema=obj(scenes=copy.deepcopy(SCHEMA['properties']['scenes']))
    batch_schema['properties']['scenes'].update(minItems=needed,maxItems=needed)
    extra_prompt=('Create '+str(needed)+' NEW distinct scene views for this same location: '+data['environment']+
-    '. Same lighting: '+data['lighting']+'. Palette: '+data['palette']+'. Style: '+ART_DIRECTION+
+    '. Vary the dominant subject and shot scale: tree roots, canopy vistas, open glades, wet-leaf detail, river bends, mossy boulders and forest paths; do not repeat centered streams. Same lighting: '+data['lighting']+'. Palette: '+data['palette']+'. Style: '+ART_DIRECTION+
     '. Gentle rain, outdoors, no people. Change foreground subject, viewpoint and framing. '
     'Each view needs chapter, view, camera and water_region (none unless still water visible). '
     'Do not repeat these existing views: '+json.dumps([x['view'] for x in data['scenes']])+
@@ -178,9 +186,13 @@ def generate(out,run,seed_fn,seconds=60,image_count=6):
   models=dict(planning=MODEL_ID,images='segmind/SSD-1B',music='ACE-Step/Ace-Step1.5',nature='Licensed rain ambience recording by alex36917, edited by Porrumentzio',depth='depth-anything/Depth-Anything-V2-Small-hf'),
   nature_license='CC-BY-4.0; attribution required',nature_backend='field_recording',rain_seconds=60,
   audio_design='Original AI piano plus verified licensed real rain, quiet-window selection and long overlaps',image_source_size=[1024,576],art_style=STYLE_ID,editing_profile='nature-polish-v1',version=3)
+ from .visual_briefs import apply_briefs
+ apply_briefs(data['scenes'])
+ apply_wildlife(data['scenes'],wildlife_region)
+ data['wildlife_region']=wildlife_region[0]
  for i,s in enumerate(data['scenes']):
   s['art_style']=STYLE_ID
-  s.update(index=i,start=i*10,duration=10,seed=seed_fn(run,i),prompt=f"Ultra-realistic nature photograph. {data['environment']}. {s['view']}. {data['lighting']}. Natural colours, realistic vegetation and reflections, accurate soft light, authentic photographic detail. Gentle rain, no people or text.")
+  s.update(index=i,start=i*10,duration=10,seed=seed_fn(run,i),prompt=f"Ultra-realistic nature photograph. {s.get('animal_brief','')}. {s['composition_brief']}. {s['view']}. {data['environment']}. {data['lighting']}. Natural colours, realistic textures, gentle rain, no people or text.")
  data['music_prompt']='Gentle sparse felt piano, warm ambient pads, slow peaceful tempo, no drums, no vocals or speech. '+data['music_prompt']
  if seconds==60:
   data['chapters']='\n'.join(f'0:{i*10:02d} {s["chapter"]}' for i,s in enumerate(data['scenes']))
@@ -193,6 +205,13 @@ def generate(out,run,seed_fn,seconds=60,image_count=6):
  # Keep consumer copy concise; use one short rain credit in the description.
  data['title']=re.sub(r'(?i)\b(?:3\s*[- ]?hours?|three\s*[- ]?hours?|180\s*[- ]?minutes?|1\s*[- ]?minute|60\s*[- ]?seconds?)\b(?:\s+of\b)?','',data['title']).strip(' |–—-:')
  data['title']=' '.join(data['title'].split())
+ mood_words=('SOOTHING','SERENE','PEACEFUL','CALM','TRANQUIL','DREAMY')
+ for mood in mood_words:
+  if re.search(r'\b'+mood+r'\b',data['title'],re.I):
+   data['title']=re.sub(r'\b'+mood+r'\b',mood,data['title'],count=1,flags=re.I);break
+ else:data['title']=mood_words[seed_fn(run,550)%len(mood_words)]+' '+data['title']
+ if len(data['title'])>95:data['title']=data['title'][:96].rsplit(' ',1)[0]
+ data['packaging_version']=2
  description=re.sub(r'#[A-Za-z0-9_]+','',data['description']).strip()
  data['description']=description+'\n\nChapters\n'+data['chapters']+'\n\n#relaxingpianomusic #rainsounds #junglerain #natureambience #relaxation'
  from .field_rain import ASSETS
@@ -200,7 +219,7 @@ def generate(out,run,seed_fn,seconds=60,image_count=6):
  data['attribution_mode']='description'
  data['sound_credit']=('Rain sound: “'+credits['name']+'” by '+credits['author']+'; edited by '+credits['editor']+'/Blanket, adapted for this video. '+credits['source']+' · CC BY 4.0: '+credits['license_url'])
  data['description']+='\n\n'+data['sound_credit']
- data['youtube']=dict(snippet=dict(title=data['title'],description=data['description'],tags=data['tags'],categoryId='10',defaultLanguage='en',defaultAudioLanguage='en'),status=dict(privacyStatus='private',selfDeclaredMadeForKids=False,containsSyntheticMedia=True),paidProductPlacementDetails=dict(hasPaidProductPlacement=False))
+ data['youtube']=dict(snippet=dict(title=data['title'],description=data['description'],tags=data['tags'],categoryId='10',defaultLanguage='en',defaultAudioLanguage='en'),status=dict(privacyStatus='private',selfDeclaredMadeForKids=False,containsSyntheticMedia=True,license='youtube',embeddable=True,publicStatsViewable=True),paidProductPlacementDetails=dict(hasPaidProductPlacement=False))
  data['publishing_blocked']='Review approval required before publication'
  out.mkdir(parents=True,exist_ok=True);(out/'plan.json').write_text(json.dumps(data,indent=2));(out/'metadata.json').write_text(json.dumps(data['youtube'],indent=2))
  store.save(key,(history+[dict(run_id=run,title=data['title'],idea=data['idea'],concept_id=data['concept_id'],environment=data['environment'],thumbnail=data['thumbnail']['headline'])])[-200:])

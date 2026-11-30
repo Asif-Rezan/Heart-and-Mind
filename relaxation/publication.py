@@ -41,11 +41,28 @@ def base(episode):
  if not re.fullmatch(r'[0-9]+',str(episode)):raise ValueError('Original numeric Actions episode ID required')
  return 'relaxation/runs/'+str(episode)
 
-def validate(plan,metadata):
- if plan.get('seconds')!=10800 or len(plan.get('scenes',[]))!=100 or len(plan.get('timeline',[]))!=1080:raise ValueError('Full three-hour relaxation plan required')
- if metadata!=plan['youtube'] or metadata['snippet']['categoryId']!='10':raise ValueError('Relaxation metadata differs from AI checkpoint')
- if plan['chapters'] not in metadata['snippet']['description'] or 'alex36917' not in metadata['snippet']['description']:raise ValueError('Chapters and licensed rain attribution required')
- if metadata['status']['selfDeclaredMadeForKids'] or not metadata['status']['containsSyntheticMedia'] or metadata['paidProductPlacementDetails']['hasPaidProductPlacement']:raise ValueError('Incorrect relaxation disclosures')
+def validate(plan, metadata):
+    if plan.get('seconds') != 10800 or len(plan.get('scenes', [])) != 100:
+        raise ValueError('Only the full three-hour episode may be published')
+    if metadata != plan['youtube'] or plan.get('nature_backend') != 'field_recording':
+        raise ValueError('Metadata or licensed rain source mismatch')
+    if metadata['snippet'].get('categoryId')!='10' or metadata.get('status',{}).get('containsSyntheticMedia') is not True or metadata.get('status',{}).get('selfDeclaredMadeForKids') is not False or metadata.get('paidProductPlacementDetails',{}).get('hasPaidProductPlacement') is not False:
+        raise ValueError('Incorrect Music category, AI, audience or paid promotion disclosure')
+    if plan.get('packaging_version',1)>=2:
+        snippet,status=metadata['snippet'],metadata['status']
+        if (snippet.get('categoryId')!='10' or snippet.get('defaultLanguage')!='en' or snippet.get('defaultAudioLanguage')!='en'
+                or status.get('selfDeclaredMadeForKids') is not False or status.get('containsSyntheticMedia') is not True
+                or metadata.get('paidProductPlacementDetails',{}).get('hasPaidProductPlacement') is not False):
+            raise ValueError('Incorrect relaxation upload language/category/disclosure settings')
+        if not re.search(r'\b(SOOTHING|SERENE|PEACEFUL|CALM|TRANQUIL|DREAMY)\b',snippet['title']):
+            raise ValueError('Relaxation title needs a relevant uppercase mood power word')
+        tags=snippet.get('tags',[])
+        if not 8<=len(tags)<=15 or len(','.join(tags))>450 or len(set(t.lower() for t in tags))!=len(tags) or len(snippet['description'])>5000:
+            raise ValueError('Invalid relaxation search metadata budget')
+    credit=plan.get('sound_credit','') if plan.get('attribution_mode')=='video_outro' else metadata['snippet']['description']
+    if 'alex36917' not in credit or plan['chapters'] not in metadata['snippet']['description']:
+        raise ValueError('Rain attribution and chapters are required')
+
 
 def verify_media(root,plan):
  from PIL import Image

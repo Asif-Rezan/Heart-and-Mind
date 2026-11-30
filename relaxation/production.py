@@ -52,7 +52,8 @@ def clip_worker(out,index):
  with Image.open(out/f'depth-{index:02d}.png') as d:depth=d.convert('L')
  advanced=data.get('editing_profile')=='nature-polish-v1'
  if advanced:
-  from .editing import SceneRenderer
+  from .editing import SceneRenderer,ContinuousRain,transition_frame
+  weather=ContinuousRain(seed(data['run_id'],9000))
   renderer=SceneRenderer(source,depth,scene,seed(data['run_id'],index+1200))
  rng=np.random.default_rng(seed(data['run_id'],index+1100));points=[(float(rng.uniform(0,1280)),float(rng.uniform(0,720)),float(rng.uniform(100,240))) for _ in range(70)]
  count=len(data['scenes']);order=[r['image'] for r in data['timeline'][:count]];position=order.index(index);next_index=order[(position+1)%count]
@@ -66,18 +67,17 @@ def clip_worker(out,index):
   proc=subprocess.Popen(cmd,stdin=subprocess.PIPE)
   next_variant=(variant+1)%4 if position==count-1 else variant
   next_row=dict(data['scenes'][next_index],camera=cameras[next_variant])
-  if advanced:next_frame=next_renderer.frame(0,cameras[next_variant])
-  else:
+  if not advanced:
    next_frame=image_at([next_source]*6,0,[next_row]*6)
    next_frame=atmospheric(next_frame,image_at([next_depth]*6,0,[next_row]*6),0,next_row,points)
   try:
    for f in range(240):
     t=f/24
-    if advanced:im=renderer.frame(t,camera)
+    if advanced:im=transition_frame(renderer,next_renderer,t,camera,cameras[next_variant],weather)
     else:
      im=image_at([source]*6,t,[row]*6);d=image_at([depth]*6,t,[row]*6)
      im=atmospheric(im,d,t,row,points)
-    if t>8:
+    if not advanced and t>8:
      fraction=(t-8)/2;fraction=fraction*fraction*(3-2*fraction)
      im=Image.blend(im,next_frame,fraction)
     proc.stdin.write(im.tobytes())

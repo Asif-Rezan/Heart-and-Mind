@@ -73,7 +73,8 @@ class SceneRenderer:
    self.rain.append([(float(random.uniform(0,1280)),float(random.uniform(0,720)),float(random.uniform(*speed)),float(random.uniform(*length)),int(random.integers(*alpha)),width) for _ in range(count)])
   self.rings=[(float(random.uniform(110,1170)),float(random.uniform(400,690)),float(random.uniform(0,1))) for _ in range(26)]
 
- def frame(self,t,camera=None):
+ def frame(self,t,camera=None,*,rain=True,include_rain=None):
+  include_rain=rain if include_rain is None else include_rain
   kind=camera or self.scene.get('camera','zoom_in');u=max(0,min(1,t/10));ease=smooth(u)
   # Crop margin keeps the camera/foreground shifts away from image borders.
   z=1.045+.022*(1-ease if kind=='zoom_out' else ease);cw=1280/z;ch=720/z
@@ -99,7 +100,7 @@ class SceneRenderer:
   mist=ImageChops.multiply(mist,far);mist=mist.point(lambda v:min(22,v*3))
   fog=Image.new('RGBA',SIZE,(214,232,226,0));fog.putalpha(mist);result.alpha_composite(fog)
   draw=ImageDraw.Draw(layer);wind=38+9*math.sin(t*.3)
-  for group in self.rain:
+  for group in self.rain if include_rain else []:
    for px,py,speed,length,alpha,width in group:
     xx=(px+wind*t)%(1280+80)-40;yy=(py+speed*t)%(720+80)-40
     draw.line((xx,yy,xx+length*wind/speed,yy+length),fill=(209,229,235,alpha),width=width)
@@ -111,7 +112,38 @@ class SceneRenderer:
   ripples.putalpha(ImageChops.multiply(ripples.getchannel('A'),water));layer.alpha_composite(ripples)
   result.alpha_composite(layer);return result.convert('RGB')
 
-def render_sequence(renderers,scenes,t):
- i=min(len(renderers)-1,int(t//10));local=t%10;im=renderers[i].frame(local)
- if local>8 and i+1<len(renderers):im=Image.blend(im,renderers[i+1].frame(0),smooth((local-8)/2))
- return im
+class ContinuousRain:
+ """Scene-independent rain, periodic over the reusable ten-second clip boundary."""
+ def __init__(self,seed=0):
+  rng=np.random.default_rng(seed);self.groups=[]
+  for count,cycles,lengths,alphas,width in [(280,(2,4),(5,11),(15,34),1),(180,(4,8),(12,22),(30,65),1),(45,(9,14),(22,36),(50,90),2)]:
+   self.groups.append([(float(rng.uniform(0,1360)),float(rng.uniform(0,800)),int(rng.integers(*cycles)),float(rng.uniform(*lengths)),int(rng.integers(*alphas)),width,float(rng.uniform(0,2*math.pi))) for _ in range(count)])
+ def layer(self,t):
+  t=t%10;phase=2*math.pi*t/10
+  layer=Image.new('RGBA',SIZE);draw=ImageDraw.Draw(layer)
+  for group in self.groups:
+   for px,py,cycles,length,alpha,width,offset in group:
+    x=(px+35*math.sin(phase+offset))%1360-40
+    y=(py+cycles*800*t/10)%800-40
+    draw.line((x,y,x+length*.08,y+length),fill=(209,229,235,alpha),width=width)
+  return layer
+ def apply(self,im,t):
+  result=im.convert('RGBA');result.alpha_composite(self.layer(t));return result.convert('RGB')
+
+def transition_frame(current,incoming,t,camera,next_camera,weather):
+ im=current.frame(t,camera,include_rain=False)
+ if t>8:
+  # Pre-roll incoming motion up to its frame at t=0; no frozen rain/background.
+  im=Image.blend(im,incoming.frame(t-10,next_camera,include_rain=False),smooth((t-8)/2))
+ return weather.apply(im,t)
+
+def render_sequence(renderers,scenes,t,weather=None):
+ i=min(len(renderers)-1,int(t//10));local=t%10
+ weather=weather or ContinuousRain(0)
+ if i+1<len(renderers):
+  return transition_frame(renderers[i],renderers[i+1],local,scenes[i].get('camera'),scenes[i+1].get('camera'),weather)
+ return weather.apply(renderers[i].frame(local,include_rain=False),local)
+
+
+def rain_overlay(im,t,seed=0):
+ return ContinuousRain(seed).apply(im,t)

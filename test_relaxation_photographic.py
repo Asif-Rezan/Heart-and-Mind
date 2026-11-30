@@ -19,7 +19,7 @@ class PhotographicTests(unittest.TestCase):
    self.assertTrue(all('Ultra-realistic nature photograph' in s['prompt'] and 'storybook' not in s['prompt'] for s in data['scenes']))
    prompt=ai.call_args.args[1]['messages'][0]['content']
    self.assertIn('Chapter titles',prompt);self.assertIn('first two description sentences',prompt)
-   self.assertIn('Amazon-inspired',prompt)
+   self.assertIn('Wildlife visual direction',prompt)
    self.assertNotIn('1 Minute',data['title'])
    self.assertNotIn('Sound credit:',data['description']);self.assertNotIn('AI-generated imagery',data['description'])
    self.assertEqual(data['attribution_mode'],'description');self.assertIn('alex36917',data['sound_credit'])

@@ -376,6 +376,7 @@ jobs:
         path: 'output/relaxation-production/relaxation-3-hours.mp4
 
           output/relaxation-production/thumbnail.jpg
+          output/relaxation-production/thumbnail-design.json
 
           output/relaxation-production/metadata.json
 

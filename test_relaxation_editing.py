@@ -24,6 +24,19 @@ class EditingTests(unittest.TestCase):
   im=Image.new('RGB',(1280,720),(40,60,50))
   self.assertEqual(title_overlay(im,'Calm rain',0).tobytes(),im.tobytes());self.assertEqual(title_overlay(im,'Calm rain',4).tobytes(),im.tobytes())
   self.assertNotEqual(title_overlay(im,'Calm rain',2).tobytes(),im.tobytes())
+ def test_rain_keeps_moving_during_dissolve_and_loops_without_phase_reset(self):
+  from relaxation.editing import rain_overlay
+  background=Image.new('RGB',(1280,720),(35,65,45))
+  self.assertNotEqual(rain_overlay(background,9.7,81).tobytes(),rain_overlay(background,9.8,81).tobytes())
+  self.assertEqual(rain_overlay(background,0,81).tobytes(),rain_overlay(background,10,81).tobytes())
+  current=self.scene();incoming=self.scene()
+  with patch.object(current,'frame',return_value=background) as first,patch.object(incoming,'frame',return_value=background) as second:
+   a=render_sequence([current,incoming],[{},{}],9.7)
+   b=render_sequence([current,incoming],[{},{}],9.8)
+   self.assertNotEqual(a.tobytes(),b.tobytes())
+   self.assertEqual(second.call_args.kwargs,dict(include_rain=False))
+   self.assertAlmostEqual(second.call_args.args[0],-.2)
+
  def test_recording_hash_and_attribution_are_present(self):
   meta=json.loads((ASSETS/'rain-source.json').read_text());b=(ASSETS/'rain-alex36917-blanket.ogg').read_bytes()
   self.assertEqual(hashlib.sha256(b).hexdigest(),meta['sha256']);self.assertEqual(meta['license'],'CC-BY-4.0');self.assertIn('alex36917',meta['credit']);self.assertIn('Porrumentzio',meta['credit'])
