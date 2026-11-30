@@ -238,4 +238,9 @@ if __name__=='__main__':
   # Never print API bodies, authorization strings or local credentials.
   report=failure_record(a.stage,error)
   atomic(a.root/'publication-failure.json',report)
+  if os.getenv('GITHUB_STEP_SUMMARY'):
+   with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as summary:
+    summary.write('## Publication requires attention\n'+json.dumps(report)+'\n')
+    if report.get('code')=='missing_configuration' and a.stage=='facebook':
+     summary.write('Facebook is pending: configure this repository FACEBOOK_PAGE_ACCESS_TOKEN secret and FACEBOOK_PAGE_ID variable, then recover stage facebook using the original episode ID. Existing YouTube publication is preserved; Drive cleanup remains blocked.\n')
   print(json.dumps(report),flush=True);raise SystemExit(1)

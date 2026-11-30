@@ -79,23 +79,25 @@ jobs:
           run-id: ${{ steps.source.outputs.episode }}
           name: three-hour-relaxation-${{ steps.source.outputs.episode }}
           path: output/relaxation-production
-      - name: Resume original saved publication, then verify cleanup
+      - name: Restore and verify original YouTube publication
+        if: steps.source.outputs.stage == 'youtube'
         env:
           EPISODE: ${{ steps.source.outputs.episode }}
-          STAGE: ${{ steps.source.outputs.stage }}
           ARTIFACT: ${{ steps.source.outputs.artifact }}
         run: |
-          if [[ ! "$EPISODE" =~ ^[0-9]+$ ]]; then exit 2; fi
-          if [[ "$STAGE" == youtube ]]; then
-            if [[ "$ARTIFACT" != true ]]; then
-              python -u -m relaxation.publication restore --episode "$EPISODE"
-            fi
-            python -u -m relaxation.publication youtube --episode "$EPISODE"
+          if [[ "$ARTIFACT" != true ]]; then
+            python -u -m relaxation.publication restore --episode "$EPISODE"
           fi
-          if [[ "$STAGE" != cleanup ]]; then
-            python -u -m relaxation.publication facebook --episode "$EPISODE"
-          fi
-          python -u -m relaxation.publication cleanup --episode "$EPISODE"
+          python -u -m relaxation.publication youtube --episode "$EPISODE"
+      - name: Publish and verify Facebook (requires this repository's Page credentials)
+        if: steps.source.outputs.stage != 'cleanup'
+        env:
+          EPISODE: ${{ steps.source.outputs.episode }}
+        run: python -u -m relaxation.publication facebook --episode "$EPISODE"
+      - name: Cleanup only after both required destinations are verified
+        env:
+          EPISODE: ${{ steps.source.outputs.episode }}
+        run: python -u -m relaxation.publication cleanup --episode "$EPISODE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
