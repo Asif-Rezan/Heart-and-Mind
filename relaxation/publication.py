@@ -6,7 +6,7 @@ from english_song.publication import enabled,backup_enabled,settings as song_set
 from storage import required,drive_retry
 from .store import Store
 
-MEDIA=('video.mp4','thumbnail.jpg')
+MEDIA=('video.mp4','video.mp4.zst','thumbnail.jpg')
 ESSENTIALS=('plan.json','metadata.json','production-report.json')
 
 CORE_CONFIG=('DRIVE_TOKEN_JSON','DRIVE_FOLDER_ID','YOUTUBE_TOKEN_JSON','EXPECTED_CHANNEL_ID')
@@ -105,7 +105,17 @@ def backup(root,episode,plan,store,state,save):
  if state and state.get('identity')!=identity:raise ValueError('Saved relaxation source identity differs')
  if not state:state.update(identity=identity,media=[],deleted=[],youtube={},facebook={},facebook_required=enabled('FACEBOOK_ENABLED'))
  save()
- for name in MEDIA:
+ # Existing raw manifests remain recoverable. New backups preserve exact MP4 bytes
+ # with long-range compression instead of reducing video quality or bypassing quota.
+ archive_info={}
+ video_name='video.mp4' if any(x['name']=='video.mp4' for x in state['media']) else 'video.mp4.zst'
+ if video_name.endswith('.zst'):
+  from .archive import pack
+  print(json.dumps(dict(stage='lossless_backup_compression')),flush=True)
+  archive_info=pack(root/'video.mp4',root/video_name)
+  atomic(root/'backup-report.json',dict(original_bytes=archive_info['source_size'],compressed_bytes=archive_info['size'],lossless_verified=True))
+  print(json.dumps(dict(stage='lossless_backup_verified',**archive_info)),flush=True)
+ for name in (video_name,'thumbnail.jpg'):
   path=root/name;key=base(episode)+'/'+name
   with path.open('rb') as f:md5=hashlib.file_digest(f,'md5').hexdigest()
   item=next((x for x in state['media'] if x['name']==name),None)
@@ -114,10 +124,21 @@ def backup(root,episode,plan,store,state,save):
    if store.verified(item['id'],key,item['size'],md5):continue
   remote=store.upload(path,key)
   state['media']=[x for x in state['media'] if x['name']!=name]
-  state['media'].append(dict(name=name,key=key,id=remote['id'],size=path.stat().st_size,md5=md5));save()
+  state['media'].append(dict(name=name,key=key,id=remote['id'],size=path.stat().st_size,md5=md5,**({k:v for k,v in archive_info.items() if k!='size'} if name.endswith('.zst') else {})));save()
  for name in ESSENTIALS:store.save(base(episode)+'/'+name,json.loads((root/name).read_text()))
  state['backup_complete']=True;save()
  return state
+
+def restore_video(root,episode,store,state):
+ item=next(x for x in state['media'] if x['name'] in ('video.mp4','video.mp4.zst'))
+ if item['key']!=base(episode)+'/'+item['name']:raise ValueError('Unsafe video restore path')
+ path=root/item['name'];store.download(item['id'],path)
+ with path.open('rb') as f:actual=hashlib.file_digest(f,'md5').hexdigest()
+ if actual!=item['md5']:raise ValueError('Restored relaxation media checksum mismatch')
+ if item['name'].endswith('.zst'):
+  from .archive import unpack
+  unpack(path,root/'video.mp4',item['source_sha256'],item['source_size'])
+ return root/'video.mp4'
 
 def cleanup(root,episode,store,state,save):
  if not enabled('PUBLISH_ENABLED') or not enabled('CLEANUP_ENABLED'):return {'disabled':True}
@@ -179,6 +200,10 @@ def run(stage,episode,root):
    store.download(item['id'],root/item['name'])
    with (root/item['name']).open('rb') as f:checksum=hashlib.file_digest(f,'md5').hexdigest()
    if checksum!=item['md5']:raise ValueError('Restored relaxation media checksum mismatch')
+  if any(x['name']=='video.mp4.zst' for x in state['media']):
+   from .archive import unpack
+   item=next(x for x in state['media'] if x['name']=='video.mp4.zst')
+   unpack(root/item['name'],root/'video.mp4',item['source_sha256'],item['source_size'])
   return {'restored':True}
  if stage=='youtube':
   if state.get('youtube',{}).get('phase')=='published':return state['youtube']
@@ -196,9 +221,7 @@ def run(stage,episode,root):
  if stage=='facebook':
   if not enabled('PUBLISH_ENABLED') or not enabled('FACEBOOK_ENABLED'):return {'disabled':True}
   if state.get('youtube',{}).get('phase')!='published':raise ValueError('Verified public YouTube publication required')
-  item=next(x for x in state['media'] if x['name']=='video.mp4');store.download(item['id'],root/'video.mp4')
-  with (root/'video.mp4').open('rb') as f:checksum=hashlib.file_digest(f,'md5').hexdigest()
-  if checksum!=item['md5']:raise ValueError('Facebook source checksum mismatch')
+  restore_video(root,episode,store,state)
   import facebook_publish as fb
   fb.PAGE_ID=required('FACEBOOK_PAGE_ID');snippet=state['youtube']['upload_body']['snippet']
   fb.publish(fb.Facebook(required('FACEBOOK_PAGE_ACCESS_TOKEN')),root/'video.mp4','video',dict(title=snippet['title'],description=snippet['description']),None,state['facebook'],save,attempts=240)

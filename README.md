@@ -136,3 +136,9 @@ Each still image is generated independently by AI; animals are photographic
 subjects with gentle compositing effects, not newly simulated animal animation.
 The soundtrack remains instrumental piano plus rain, with no promised animal calls.
 Publishing accounts, default-on schedule and guarded Drive cleanup remain unchanged.
+
+### Long relaxation publication backups
+
+New three-hour episode backups store `video.mp4.zst` in the existing private Drive folder. Streaming Zstandard long-range compression preserves the original MP4 bytes; SHA-256 and byte count are checked by decompression before upload and again on restoration. YouTube receives the original MP4. Existing raw MP4 backups remain supported. Quota checks, resumable uploads, private-folder checks and the requirement to verify both requested platforms before Drive cleanup remain enabled. A full Drive still stops safely; compression cannot guarantee capacity for arbitrary media.
+
+For a completed generation whose Drive backup failed, run **Recover Heart and Mind relaxation publishing**, select its original numeric episode ID, stage `youtube`, and enable `artifact_source`. This downloads the original `three-hour-relaxation-<episode>` Actions artifact without generating another video. Use it before artifact retention expires. Publication receipts prevent blindly inserting a duplicate YouTube upload. `backup-report.json` records the verified original/compressed byte counts; publication failures include safe diagnostic codes in the workflow artifacts.

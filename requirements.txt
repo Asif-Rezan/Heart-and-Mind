@@ -12,3 +12,6 @@ jsonschema>=4.23,<5
 
 # Connected character silhouettes and conservative facial landmarks.
 scipy>=1.14,<2
+
+# Lossless long-range compression for repeated three-hour video backups.
+zstandard==0.25.0

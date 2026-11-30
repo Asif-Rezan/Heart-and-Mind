@@ -1,11 +1,18 @@
 name: Recover Heart and Mind relaxation publishing
 on:
+  push:
+    branches: [main]
+    paths: [.generation/relaxation-publication-recovery-request.json]
   workflow_dispatch:
     inputs:
       episode:
         description: Original numeric generation run ID; reuse its saved video
         type: string
         required: true
+      artifact_source:
+        description: Restore original completed Actions artifact instead of Drive backup
+        type: boolean
+        default: false
       stage:
         description: Resume saved YouTube, Facebook or cleanup without AI regeneration
         type: choice
@@ -13,6 +20,7 @@ on:
         default: facebook
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: heart-and-mind-relaxation-publication-recovery
   cancel-in-progress: false
@@ -47,14 +55,41 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - run: bash scripts/install-runner-packages.sh ffmpeg
+      - name: Select original episode
+        id: source
+        env:
+          INPUT_EPISODE: ${{ inputs.episode }}
+          INPUT_STAGE: ${{ inputs.stage }}
+          INPUT_ARTIFACT: ${{ inputs.artifact_source }}
+        run: |
+          python - <<'PYCODE'
+          import json,os,re
+          push=os.environ['GITHUB_EVENT_NAME']=='push'
+          request=json.load(open('.generation/relaxation-publication-recovery-request.json')) if push else {}
+          episode=str(request.get('episode',os.environ['INPUT_EPISODE']))
+          stage='youtube' if push else os.environ['INPUT_STAGE']
+          if not re.fullmatch(r'[0-9]+',episode) or stage not in ('youtube','facebook','cleanup'):raise ValueError('Invalid recovery request')
+          artifact=push or os.environ['INPUT_ARTIFACT']=='true'
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:out.write(f'episode={episode}\nstage={stage}\nartifact={str(artifact).lower()}\n')
+          PYCODE
+      - uses: actions/download-artifact@v4
+        if: steps.source.outputs.artifact == 'true'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.episode }}
+          name: three-hour-relaxation-${{ steps.source.outputs.episode }}
+          path: output/relaxation-production
       - name: Resume original saved publication, then verify cleanup
         env:
-          EPISODE: ${{ inputs.episode }}
-          STAGE: ${{ inputs.stage }}
+          EPISODE: ${{ steps.source.outputs.episode }}
+          STAGE: ${{ steps.source.outputs.stage }}
+          ARTIFACT: ${{ steps.source.outputs.artifact }}
         run: |
           if [[ ! "$EPISODE" =~ ^[0-9]+$ ]]; then exit 2; fi
           if [[ "$STAGE" == youtube ]]; then
-            python -u -m relaxation.publication restore --episode "$EPISODE"
+            if [[ "$ARTIFACT" != true ]]; then
+              python -u -m relaxation.publication restore --episode "$EPISODE"
+            fi
             python -u -m relaxation.publication youtube --episode "$EPISODE"
           fi
           if [[ "$STAGE" != cleanup ]]; then
@@ -68,5 +103,6 @@ jobs:
           path: |
             output/relaxation-production/publication*.json
             output/relaxation-production/cleanup-report.json
+            output/relaxation-production/backup-report.json
           if-no-files-found: warn
           retention-days: 14
