@@ -24,6 +24,9 @@ def require_config(fields):
 
 def failure_record(stage,error):
  record=dict(stage=stage,error_type=type(error).__name__)
+ safe_runtime={'Free storage allowance nearly full; no paid upgrade will be requested':'drive_storage_full','Cannot verify free storage allowance; stop before upload':'drive_quota_unknown','Wrong Drive account':'drive_account_mismatch','Workflow storage must be private to its owner':'drive_privacy_guard','Drive upload checksum or size verification failed':'drive_checksum_failed','Duplicate checkpoint files require reconciliation':'duplicate_drive_checkpoint','Drive file ID differs from reserved upload identity':'drive_upload_identity_mismatch'}
+ if type(error) is RuntimeError and str(error) in safe_runtime:
+  record.update(code=safe_runtime[str(error)]);return record
  if isinstance(error,ConfigurationError):record.update(code='missing_configuration',fields=error.fields)
  else:
   from google.auth.exceptions import RefreshError
@@ -148,8 +151,19 @@ def cleanup(root,episode,store,state,save):
   with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write('## Verified Heart and Mind Drive cleanup\n'+json.dumps(report)+'\n')
  return report
 
+def diagnose(episode):
+ store=Store()
+ quota=drive_retry(lambda:store.client.about().get(fields='storageQuota').execute())['storageQuota']
+ limit=min(int(quota.get('limit',0)),15*1024**3);usage=int(quota.get('usage',0))
+ state=store.load(base(episode)+'/state.json',{})
+ report=dict(episode=episode,drive_usage_bytes=usage,drive_effective_limit_bytes=limit,drive_available_bytes=max(0,limit-usage),backup_state_exists=bool(state),backup_complete=state.get('backup_complete',False),backup_media_count=len(state.get('media',[])),backup_media_bytes=sum(x.get('size',0) for x in state.get('media',[])),youtube_upload_started=bool(state.get('youtube',{}).get('upload_started')),youtube_id_saved=bool(state.get('youtube',{}).get('video_id')),youtube_phase=state.get('youtube',{}).get('phase','not_started'),facebook_required=state.get('facebook_required'),facebook_id_saved=bool(state.get('facebook',{}).get('video_id')))
+ print(json.dumps(report),flush=True)
+ return report
+
 def run(stage,episode,root):
  base(episode)
+ if stage=='diagnose':
+  report=diagnose(episode);atomic(Path(root)/'publication-diagnostics.json',report);return report
  if stage=='preflight':
   report=preflight();atomic(Path(root)/'preflight-report.json',report)
   return report
@@ -192,7 +206,7 @@ def run(stage,episode,root):
  return cleanup(root,episode,store,state,save)
 
 if __name__=='__main__':
- p=argparse.ArgumentParser();p.add_argument('stage',choices=['preflight','youtube','facebook','cleanup','restore']);p.add_argument('--episode',required=True);p.add_argument('--root',type=Path,default=Path('output/relaxation-production'));a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('stage',choices=['preflight','youtube','facebook','cleanup','restore','diagnose']);p.add_argument('--episode',required=True);p.add_argument('--root',type=Path,default=Path('output/relaxation-production'));a=p.parse_args()
  try:print(json.dumps(run(a.stage,a.episode,a.root)))
  except Exception as error:
   # Never print API bodies, authorization strings or local credentials.
