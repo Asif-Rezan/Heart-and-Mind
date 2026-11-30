@@ -1,0 +1,147 @@
+"""Relaxation content on Heart and Mind's existing guarded publication services."""
+import argparse,hashlib,json,os,re,subprocess
+from pathlib import Path
+from asmr.plan import atomic,digest
+from english_song.publication import enabled,backup_enabled,settings as song_settings
+from storage import required,drive_retry
+from .store import Store
+
+MEDIA=('video.mp4','thumbnail.jpg')
+ESSENTIALS=('plan.json','metadata.json','production-report.json')
+
+def settings():
+ result=song_settings();result.update(paid_product_placement=False)
+ return result
+
+def base(episode):
+ if not re.fullmatch(r'[0-9]+',str(episode)):raise ValueError('Original numeric Actions episode ID required')
+ return 'relaxation/runs/'+str(episode)
+
+def validate(plan,metadata):
+ if plan.get('seconds')!=10800 or len(plan.get('scenes',[]))!=100 or len(plan.get('timeline',[]))!=1080:raise ValueError('Full three-hour relaxation plan required')
+ if metadata!=plan['youtube'] or metadata['snippet']['categoryId']!='10':raise ValueError('Relaxation metadata differs from AI checkpoint')
+ if plan['chapters'] not in metadata['snippet']['description'] or 'alex36917' not in metadata['snippet']['description']:raise ValueError('Chapters and licensed rain attribution required')
+ if metadata['status']['selfDeclaredMadeForKids'] or not metadata['status']['containsSyntheticMedia'] or metadata['paidProductPlacementDetails']['hasPaidProductPlacement']:raise ValueError('Incorrect relaxation disclosures')
+
+def verify_media(root,plan):
+ from PIL import Image
+ source=root/'video.mp4'
+ report=json.loads((root/'production-report.json').read_text())
+ with source.open('rb') as f:actual_hash=hashlib.file_digest(f,'sha256').hexdigest()
+ if report.get('video_sha256')!=actual_hash:raise ValueError('Rendered relaxation video checksum differs from assembly receipt')
+ probe=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_format','-show_streams','-show_chapters','-of','json',str(source)]))
+ video=next(s for s in probe['streams'] if s['codec_type']=='video')
+ if abs(float(probe['format']['duration'])-10800)>.1 or (video['width'],video['height'])!=(1280,720) or len(probe.get('chapters',[]))!=12:raise ValueError('Full relaxation video duration/resolution/chapters invalid')
+ with Image.open(root/'thumbnail.jpg') as image:
+  if image.size!=(1920,1080) or (root/'thumbnail.jpg').stat().st_size>=2000000:raise ValueError('Invalid relaxation thumbnail')
+
+def preflight():
+ if not enabled('PUBLISH_ENABLED'):return {'publishing':False}
+ for name in ('DRIVE_TOKEN_JSON','DRIVE_FOLDER_ID','YOUTUBE_TOKEN_JSON','EXPECTED_CHANNEL_ID'):required(name)
+ from pipeline import youtube_client
+ client=youtube_client()
+ channels=client.channels().list(part='status',mine=True).execute(num_retries=3).get('items',[])
+ if len(channels)!=1 or channels[0].get('status',{}).get('longUploadsStatus') in ('disallowed','eligible'):raise ValueError('Enable long YouTube uploads before a three-hour episode')
+ if enabled('FACEBOOK_ENABLED'):
+  import facebook_publish as fb
+  fb.PAGE_ID=required('FACEBOOK_PAGE_ID');fb.Facebook(required('FACEBOOK_PAGE_ACCESS_TOKEN')).verify_page()
+ Store()
+ return {'publishing':True,'facebook':enabled('FACEBOOK_ENABLED')}
+
+def backup(root,episode,plan,store,state,save):
+ identity=digest(plan)
+ if state and state.get('identity')!=identity:raise ValueError('Saved relaxation source identity differs')
+ if not state:state.update(identity=identity,media=[],deleted=[],youtube={},facebook={},facebook_required=enabled('FACEBOOK_ENABLED'))
+ save()
+ for name in MEDIA:
+  path=root/name;key=base(episode)+'/'+name
+  with path.open('rb') as f:md5=hashlib.file_digest(f,'md5').hexdigest()
+  item=next((x for x in state['media'] if x['name']==name),None)
+  if item:
+   if item['md5']!=md5 or item['size']!=path.stat().st_size:raise ValueError('Relaxation backup source changed')
+   if store.verified(item['id'],key,item['size'],md5):continue
+  remote=store.upload(path,key)
+  state['media']=[x for x in state['media'] if x['name']!=name]
+  state['media'].append(dict(name=name,key=key,id=remote['id'],size=path.stat().st_size,md5=md5));save()
+ for name in ESSENTIALS:store.save(base(episode)+'/'+name,json.loads((root/name).read_text()))
+ state['backup_complete']=True;save()
+ return state
+
+def cleanup(root,episode,store,state,save):
+ if not enabled('PUBLISH_ENABLED') or not enabled('CLEANUP_ENABLED'):return {'disabled':True}
+ from pipeline import youtube_client
+ from upload_settings import verified_phase
+ part=state.get('youtube',{})
+ if not state.get('backup_complete') or part.get('phase')!='published' or not part.get('thumbnail_uploaded'):raise ValueError('Verified public video/thumbnail and backup required before cleanup')
+ remote=youtube_client().videos().list(part='snippet,status,processingDetails,contentDetails,paidProductPlacementDetails',id=part['video_id']).execute(num_retries=3).get('items',[])
+ if len(remote)!=1 or remote[0].get('id')!=part['video_id'] or verified_phase(remote[0],part['upload_body'],required('EXPECTED_CHANNEL_ID'),part.get('synthetic_disclosure_receipt'),tag_receipt=part.get('tag_verification_receipt'))!='published':raise ValueError('Fresh public-HD YouTube verification failed; retain Drive media')
+ if state['facebook_required']:
+  import facebook_publish as fb
+  fb.PAGE_ID=required('FACEBOOK_PAGE_ID');api=fb.Facebook(required('FACEBOOK_PAGE_ACCESS_TOKEN'));api.verify_page()
+  if not state['facebook'].get('video_id') or not fb.verify_remote(api.status(state['facebook']['video_id']),state['facebook']):raise ValueError('Fresh Facebook verification failed; retain Drive media')
+ seen=set()
+ for item in state['media']:
+  if item['name'] not in MEDIA or item['key']!=base(episode)+'/'+item['name'] or item['id'] in seen:raise ValueError('Unsafe relaxation cleanup manifest')
+  seen.add(item['id'])
+ for item in state['media']:
+  if item['id'] in state['deleted']:continue
+  try:
+   r=drive_retry(lambda:store.client.files().get(fileId=item['id'],fields='id,name,parents,mimeType,appProperties,size,md5Checksum').execute())
+   if (r.get('id')!=item['id'] or r.get('name')!=item['key'].replace('/','__') or store.folder not in r.get('parents',[]) or r.get('appProperties',{}).get('workflow_key')!=hashlib.sha256(item['key'].encode()).hexdigest() or r.get('mimeType')=='application/vnd.google-apps.folder' or str(r.get('size'))!=str(item['size']) or r.get('md5Checksum')!=item['md5']):raise ValueError('Changed or unsafe relaxation cleanup target')
+   store.check_private(item['id']);drive_retry(lambda:store.client.files().delete(fileId=item['id']).execute())
+  except Exception as error:
+   if getattr(getattr(error,'resp',None),'status',None)!=404:raise
+  state['deleted'].append(item['id']);save()
+ state['cleanup_complete']=True;save()
+ report=dict(episode=episode,cleanup_complete=True,deleted_files=len(state['deleted']),reclaimed_bytes=sum(x['size'] for x in state['media'] if x['id'] in state['deleted']),retained=list(ESSENTIALS)+['state.json','relaxation/ideas.json'])
+ atomic(root/'cleanup-report.json',report)
+ if os.getenv('GITHUB_STEP_SUMMARY'):
+  with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write('## Verified Heart and Mind Drive cleanup\n'+json.dumps(report)+'\n')
+ return report
+
+def run(stage,episode,root):
+ base(episode)
+ if stage=='preflight':return preflight()
+ if not backup_enabled():return {'disabled':True}
+ root=Path(root);root.mkdir(parents=True,exist_ok=True);store=Store();key=base(episode)+'/state.json';state=store.load(key,{})
+ def save():atomic(root/'publication.json',state);store.save(key,state)
+ if stage=='restore':
+  if not state.get('backup_complete'):raise ValueError('No complete relaxation backup for recovery')
+  for name in ESSENTIALS:atomic(root/name,store.load(base(episode)+'/'+name,{}))
+  for item in state['media']:
+   if item['name'] not in MEDIA or item['key']!=base(episode)+'/'+item['name']:raise ValueError('Unsafe restore path')
+   store.download(item['id'],root/item['name'])
+   with (root/item['name']).open('rb') as f:checksum=hashlib.file_digest(f,'md5').hexdigest()
+   if checksum!=item['md5']:raise ValueError('Restored relaxation media checksum mismatch')
+  return {'restored':True}
+ if stage=='youtube':
+  if state.get('youtube',{}).get('phase')=='published':return state['youtube']
+  if state.get('youtube',{}).get('upload_started') and not state['youtube'].get('video_id'):raise ValueError('Ambiguous YouTube upload requires reconciliation; refusing duplicate')
+  plan=json.loads((root/'plan.json').read_text());metadata=json.loads((root/'metadata.json').read_text());validate(plan,metadata)
+  if plan!=store.load(f'relaxation/production-drafts/{episode}/plan.json',None):raise ValueError('AI plan differs from original Drive checkpoint')
+  source=root/'relaxation-3-hours.mp4';target=root/'video.mp4'
+  if not target.exists():os.link(source,target)
+  verify_media(root,plan)
+  backup(root,episode,plan,store,state,save)
+  if not enabled('PUBLISH_ENABLED'):return state
+  from pipeline import youtube_client,publish
+  publish(youtube_client(),root,metadata['snippet'],state['youtube'],save,settings=settings(),metadata=metadata['snippet'])
+  return state['youtube']
+ if stage=='facebook':
+  if not enabled('PUBLISH_ENABLED') or not enabled('FACEBOOK_ENABLED'):return {'disabled':True}
+  if state.get('youtube',{}).get('phase')!='published':raise ValueError('Verified public YouTube publication required')
+  item=next(x for x in state['media'] if x['name']=='video.mp4');store.download(item['id'],root/'video.mp4')
+  with (root/'video.mp4').open('rb') as f:checksum=hashlib.file_digest(f,'md5').hexdigest()
+  if checksum!=item['md5']:raise ValueError('Facebook source checksum mismatch')
+  import facebook_publish as fb
+  fb.PAGE_ID=required('FACEBOOK_PAGE_ID');snippet=state['youtube']['upload_body']['snippet']
+  fb.publish(fb.Facebook(required('FACEBOOK_PAGE_ACCESS_TOKEN')),root/'video.mp4','video',dict(title=snippet['title'],description=snippet['description']),None,state['facebook'],save,attempts=240)
+  return state['facebook']
+ return cleanup(root,episode,store,state,save)
+
+if __name__=='__main__':
+ p=argparse.ArgumentParser();p.add_argument('stage',choices=['preflight','youtube','facebook','cleanup','restore']);p.add_argument('--episode',required=True);p.add_argument('--root',type=Path,default=Path('output/relaxation-production'));a=p.parse_args()
+ try:print(json.dumps(run(a.stage,a.episode,a.root)))
+ except Exception as error:
+  # Never print API bodies, authorization strings or local credentials.
+  print(json.dumps(dict(stage=a.stage,error_type=type(error).__name__)),flush=True);raise SystemExit(1)

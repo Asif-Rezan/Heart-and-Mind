@@ -1,8 +1,5 @@
-name: Heart and Mind original English songs
+name: Legacy Heart and Mind English songs · manual recovery
 on:
-  push:
-    branches: [codex/english-songs]
-    paths: [.generation/english-song-request.json]
   workflow_dispatch:
     inputs:
       run_id:
@@ -38,8 +35,6 @@ on:
       prepared_run:
         description: Original numeric workflow run for artifact-based generation recovery
         type: string
-  schedule:
-    - cron: '0 21 * * *'
 permissions:
   contents: read
   actions: read

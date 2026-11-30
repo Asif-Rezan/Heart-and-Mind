@@ -1,152 +1,91 @@
-# Heart and Mind — original English emotional pop / soft-pop
+# Heart and Mind — relaxing piano and natural rain
 
-The new song pipeline creates original **English sung songs**, their title,
-description/tags, six lyric-related AI background images and a **MoviePy cinematic
-1920×1080 landscape music video**. This implementation is on `codex/english-songs`;
-main is unchanged until the reviewed migration is merged. The previous Hindi,
-English family-cartoon and ASMR implementations remain archived/versioned.
+The active niche now matches `Asif-Rezan/youtube-motivation-automation`: three-hour
+relaxation videos with original AI instrumental piano, quiet licensed recorded rain
+and photorealistic Amazon-inspired jungle/nature scenery. AI generates a fresh
+concept, searchable title/description/tags, scene prompts, thumbnail brief and
+twelve chapter titles for every episode. Source generation was ported from commit
+`6f11431`; Heart and Mind publishing/storage clients were retained.
 
-## What changed
+## Video generation
 
-- Qwen writes structured verses, pre-chorus, chorus, bridge and outro. An
-  independent AI editorial pass checks idiomatic English, emotional progression,
-  hook, singability and concrete imagery. Rejected drafts are revised, not clipped
-  into shape or replaced by a fixed nursery refrain. The accepted chorus is
-  repeated exactly; verses must advance the story without duplicate filler.
-- ACE-Step 1.5 turbo generates the actual singing and musical arrangement with
-  `vocal_language=en`, adult vocals and an English soft-pop caption. This is not
-  Kokoro narration, a synthetic oscillator tune or translated Hindi audio. Default
-  target is 210 seconds; 180–300 seconds can be selected. The complete measured
-  performance is retained, with stereo loudness mastering and dropout checks.
-- Pinned SSD-1B generates six distinct 1024×576 cinematic background images, at 24
-  steps. The old forced nursery/cartoon prompt and `photorealistic` negative prompt
-  are removed for this mode. Artwork follows the lyric story, palette and light,
-  favoring scenery/objects rather than difficult recurring faces. Existing legacy
-  image modes keep their previous behavior and safety checks.
-- MoviePy 2.2.1 grades the artwork gently, applies a soft vignette, restrained slow
-  push/pull/pan and real overlapping dissolves. The canvas stays **16:9**, without
-  stretching portrait pictures. Full singing/audio survives the composition.
-  Description chapter times follow the actual visual timeline. The thumbnail is
-  exported from this song's opening artwork, without AI-generated lettering.
-- Isolated private Drive backup, resumable YouTube and optional Facebook feed-video
-  publication, fresh public-HD checks and exact-file cleanup are included. English
-  metadata/audio, Music category, not-made-for-kids and AI disclosure are explicit.
+- **3 hours**, 1280×720 at 24 fps; 1080 ten-second scene slots.
+- **20 image workers × 5 images = 100 AI-generated source images**. Four gentle
+  camera variants per image produce 400 reusable clips. Images repeat throughout
+  the long video, with no adjacent repeated image.
+- Photographic foliage, water, soft daylight and realistic natural colours; no
+  storybook/CGI direction. Subtle depth motion, foliage/water/rain/mist overlays
+  and two-second dissolves follow the reference compositor. AI images are still
+  images with 2.5D effects, not fully reconstructed 3D scenes.
+- ACE-Step creates fresh **instrumental piano**, not English singing/narration.
+  Short piano/rain beds are crossfaded and reused across three hours; this is not
+  three hours of distinct musical composition. Rain is the reference's verified
+  CC BY field recording, not an unreliable newly synthesized rain clip.
+- Bright 1920×1080 Python thumbnail, episode-specific short text, contrast-aware
+  complementary text colours. No fixed thumbnail shared across episodes.
+- Description and embedded MP4 contain twelve chapters at fifteen-minute intervals.
+  Concise rain attribution stays in the description, with no credit end card.
 
-These are AI-generated still backgrounds with cinematic camera movement, not
-actor animation or word-level lip sync. Written review scores do not prove the
-unheard song has good pronunciation, melody or perfect lyric adherence. Each new
-song still needs a finished listening/viewing review; original prompting and
-history checks are not a global copyright/originality guarantee.
+## Existing publishing, Drive and cleanup policy
 
-## Preview first: publishing is OFF
+This migration does **not** copy another channel's accounts, page IDs or credentials.
+It uses this repository's `YOUTUBE_TOKEN_JSON`, `EXPECTED_CHANNEL_ID`,
+`FACEBOOK_PAGE_ACCESS_TOKEN`, `FACEBOOK_PAGE_ID`, `DRIVE_TOKEN_JSON` and
+`DRIVE_FOLDER_ID`. The existing `SongStore` private child folder, ownership/quota
+checks and resumable YouTube/Facebook upload clients remain in use.
 
-Change `.generation/english-song-request.json` on `codex/english-songs` to start an
-artifact-only test. The request-file change triggers generation; ordinary code
-pushes do not. The default test creates a new English song with a mature female
-voice and a 210-second target. Six image jobs run alongside the music job.
+The existing `ENGLISH_SONG_*` variable names are deliberately retained for compatibility:
 
-YouTube/Facebook publication, Drive backup and Drive deletion are off for ordinary
-branch tests. Old `PUBLISH_ENABLED` and `AUTOMATION_ENABLED` variables cannot enable
-this pipeline. There are no hosted model API charges or newly provisioned GPUs;
-CPU model inference can be slow. The first preview must complete before claiming
-that a real new song has been generated successfully.
+- `ENGLISH_SONG_PUBLISH_ENABLED=true` plus dispatch `publish=true` (or a daily
+  scheduled event) enables YouTube publication. Preview dispatches stay unpublished.
+- `ENGLISH_SONG_FACEBOOK_ENABLED=true` also enables this project's Facebook Page.
+- `ENGLISH_SONG_CLEANUP_ENABLED` defaults on in the workflow for enabled publication;
+  `false` retains media. `ENGLISH_SONG_AUTOMATION_ENABLED=false` pauses daily runs.
+- Dispatch `backup_to_drive=true` permits private backup without publishing.
 
-After the workflow is on the default branch, GitHub Actions → **Heart and Mind
-original English songs** → **Run workflow** supports a topic, duration, adult
-male/female voice, stable run ID and recovery inputs. The default `publish=false`
-continues to produce review artifacts only.
+The new episode uses separate `relaxation/*` keys inside the same private folder.
+AI history/planning checkpoints, metadata, media hashes and platform IDs are kept.
+Final video and thumbnail are backed up before publication. Old English song data
+and old uploads are not removed by this migration.
 
-Artifacts (fourteen days) include accepted/draft lyrics and critique, raw/mastered
-song, six background sources and receipts, thumbnail, finished video, metadata,
-media hashes and publication diagnostics. Do not confuse technical test fixtures
-with generated songs; no fixture is a generation fallback.
+The Actions graph shows account preflight → AI plan → parallel images/piano/rain
+→ clips/audio → assembly/thumbnail → YouTube → Facebook → verified Drive cleanup.
+Cleanup freshly verifies public-HD YouTube metadata/settings and, when required
+in the saved checkpoint, Facebook publication. It only deletes this episode's
+manifested video/thumbnail after exact ID, private parent, workflow key, size and
+checksum checks. Failed publication retains the backup; ambiguous uploads stop
+instead of blindly creating duplicates. Metadata/history/receipts remain.
 
-## Publication and Drive cleanup
+Uploads use Music category 10, English metadata/audio language, not made for kids,
+no paid placement and AI disclosure. These settings describe the generated content;
+SEO wording/thumbnail treatment does not guarantee rankings, CTR or virality.
 
-Publishing requires BOTH dispatch `publish=true` and repository variable
-`ENGLISH_SONG_PUBLISH_ENABLED=true`. Optional Facebook also requires
-`ENGLISH_SONG_FACEBOOK_ENABLED=true`, this project's `FACEBOOK_PAGE_ID` and
-`FACEBOOK_PAGE_ACCESS_TOKEN`. Cleanup requires
-`ENGLISH_SONG_CLEANUP_ENABLED` defaults to on for verified published songs; set it
-to `false` to retain all media. Publishing remains disabled during previews, so
-preview media is never automatically deleted.
+## Schedule and manual use
 
-Use the existing Heart and Mind `YOUTUBE_TOKEN_JSON`, `EXPECTED_CHANNEL_ID`,
-`DRIVE_TOKEN_JSON` and `DRIVE_FOLDER_ID`. No account credentials or destination IDs
-are copied from another project. The original account, owner, private-folder and
-quota guards remain. English songs use their own child marker
-`heart_and_mind_english_songs_root=v1`, separate from Hindi/cartoon and ASMR media.
+The previous daily time is retained: **03:00 Asia/Dhaka / 21:00 UTC**. The old
+English-song workflow is manual recovery only; it no longer has a daily trigger.
+GitHub may delay scheduled starts.
 
-Backup verifies exact file identity/checksums and saves essential song, metadata,
-audio and media receipts before marking completion. Upload uses the existing
-ambiguous-insert and saved-video-ID guards; reruns do not blindly duplicate songs.
-The Actions graph shows publication → **Verify published platforms and clean Drive media**
-as separate jobs. The cleanup job restores only small receipts, writes an audit
-artifact and reports reclaimed bytes in the run summary. It remains skipped in
-preview mode or after publication failure.
+Run **Heart and Mind · relaxing piano and natural rain** in Actions for the new
+niche. A marker update at `.generation/relaxation-production-request.json` on main
+also starts a generation preview; it does not override publishing enable flags.
+No new full run is started merely by deploying code changes.
 
-Cleanup freshly verifies the correct YouTube video/channel, metadata, AI/audience
-settings and public HD processing. If Facebook was required in the original
-checkpoint, it must also be confirmed even if its enable flag changes later.
-Only exact manifested disposable media IDs, private parents, names, workflow keys,
-MD5 checksums and sizes qualify for deletion. The complete manifest is checked
-before the first delete. History and essential JSON remain; failed, private,
-scheduled, incomplete or ambiguous publications retain their media.
+Local CLI entry points:
 
-`operation=recover` restores verified Drive media and resumes the saved platform
-IDs without new lyrics/music/images. `operation=cleanup` restores only essential
-metadata and retries fresh publication checks. Use the original source revision.
-For generation recovery, use the same run ID, topic, duration and voice plus the
-original `prepared_run`; missing/expired artifacts fail clearly. Saved singing
-cannot be reused under changed lyrics.
+```sh
+python -m relaxation.production plan --out output/relaxation-production --run-id ORIGINAL_ACTIONS_RUN_ID
+python -m relaxation.production images --out output/relaxation-production --index 0
+python -m relaxation.production clips --out output/relaxation-production --index 0
+python -m relaxation.production audio --out output/relaxation-production
+python -m relaxation.production assemble --out output/relaxation-production
+```
 
-Daily generation runs at **03:00 Asia/Dhaka** from the default branch. Set
-`ENGLISH_SONG_AUTOMATION_ENABLED=false` to pause it. Scheduled publishing additionally
-requires `ENGLISH_SONG_PUBLISH_ENABLED=true`; testing keeps this off. The old cartoon workflow is replaced in this branch and
-archived for rollback, rather than running a second format from the same trigger.
+`relaxation.publication` provides preflight/youtube/facebook/cleanup/restore using
+the original numeric Actions episode ID. These commands retain the same existing
+publication flags. Use the original ID when recovering so upload receipts are reused.
+For Drive restore, `ENGLISH_SONG_PUBLISH_ENABLED` or explicit backup must be enabled.
+Never rerun an ambiguous insert without reconciling the existing platform upload.
 
-## Models and local checks
-
-- Qwen3-4B-Instruct-2507: existing pinned Q4_K_M CPU runtime/revision/checksum.
-- ACE-Step source `ca1e85fe9430179831e6bc6be790c332190a3866`, model revision
-  `19671f406d603126926c1b7e2adc169acbcade22`, turbo eight-step CPU generation.
-- SSD-1B revision `60987f37e94cd59c36b1cba832b9f97b57395a10`, cinematic mode.
-- MoviePy 2.2.1; FFmpeg/ffprobe for mastering, encoding and complete decode checks.
-
-Use Python 3.12, FFmpeg and `pip install -r requirements.txt` for component tests;
-stage-specific music/image dependencies are installed by the workflow.
-`python -m unittest -v` and `actionlint` check lyrics, language wiring, media,
-MoviePy timing, checkpoint/backup recovery and disabled-publication behavior.
-Model caches reuse pinned lyrics/image weights. The owner-approved cache quota
-is unchanged; ACE-Step weights stay runner-local, and cache eviction can trigger
-another download.
-
-## History and rollback
-
-- [README before this English-song migration](docs/archive/before-english-songs-2026-11-26-README.md)
-- [Previous English family-cartoon workflow](docs/archive/before-english-songs-2026-11-26-music.yml.txt)
-- [Original Hindi emotional-song README](docs/archive/before-hindi-kids-reference-2026-11-09-README.md)
-- [Later Hindi nursery-rhyme README](docs/archive/before-english-family-cartoon-2026-11-10-README.md)
-- [ASMR implementation and controls](docs/asmr-production.md)
-- [Wan preview and its hardware limitations](docs/wan-short-preview.md)
-
-Sources: [ACE-Step English vocal language and parameter documentation](https://github.com/ace-step/ACE-Step-1.5/blob/main/docs/en/API.md),
-[SSD-1B model and limitations](https://huggingface.co/segmind/SSD-1B),
-[MoviePy v2 composition and transitions](https://zulko.github.io/moviepy/user_guide/compositing.html).
-
-Search packaging uses the actual song title with an English emotional-pop qualifier,
-relevant deduplicated tags, story, complete lyrics, AI disclosure and measured visual
-chapters. Thumbnails use the actual opening artwork with bright tonal separation,
-strong warm/cool composition and a bold readable song title. No invented artist
-credits, popularity claims or promised CTR gains are added.
-
-### English songwriter length validation
-
-The local llama.cpp decoding grammar now enforces every text field's schema
-minimum/maximum length, including production captions (40–260 characters) and
-editorial issues (8–180 characters). Long review text can no longer pass through
-an unconstrained generic string rule and fail only after an expensive generation.
-If a review still fails structural validation, retry the independent editor up to
-two times using the same lyrics, retaining each report for diagnostics. Honest
-low scores and genuine issues still require a full lyric revision; no review
-issues are discarded or automatically marked as passing.
+The previous niche documentation is retained in
+[the English-song archive](docs/archive/before-relaxation-2026-11-30-README.md).

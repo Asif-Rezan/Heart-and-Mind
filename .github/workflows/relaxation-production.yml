@@ -1,0 +1,478 @@
+name: Heart and Mind · relaxing piano and natural rain
+run-name: Heart and Mind relaxation · ${{ github.run_id }}
+permissions:
+  contents: read
+concurrency:
+  group: heart-and-mind-relaxation
+  cancel-in-progress: false
+env:
+  RELAX_OUT: output/relaxation-production
+  HF_HUB_DISABLE_XET: '1'
+  HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+  OMP_NUM_THREADS: '4'
+  MKL_NUM_THREADS: '4'
+  UPLOAD_MODE: public
+  ENGLISH_SONG_PUBLISH_ENABLED: ${{ (inputs.publish || github.event_name == 'schedule') && vars.ENGLISH_SONG_PUBLISH_ENABLED
+    == 'true' && 'true' || 'false' }}
+  ENGLISH_SONG_FACEBOOK_ENABLED: ${{ (inputs.publish || github.event_name == 'schedule') && vars.ENGLISH_SONG_PUBLISH_ENABLED
+    == 'true' && vars.ENGLISH_SONG_FACEBOOK_ENABLED == 'true' && 'true' || 'false' }}
+  ENGLISH_SONG_CLEANUP_ENABLED: ${{ (inputs.publish || github.event_name == 'schedule') && vars.ENGLISH_SONG_PUBLISH_ENABLED
+    == 'true' && vars.ENGLISH_SONG_CLEANUP_ENABLED != 'false' && 'true' || 'false' }}
+  ENGLISH_SONG_DRIVE_BACKUP: ${{ (inputs.backup_to_drive || ((inputs.publish || github.event_name == 'schedule') && vars.ENGLISH_SONG_PUBLISH_ENABLED
+    == 'true')) && 'true' || 'false' }}
+  VIDEO_LANGUAGE: en
+  AUDIO_LANGUAGE: en
+  VIDEO_CATEGORY_ID: '10'
+jobs:
+  preflight:
+    name: Verify publishing accounts before generation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: pip install -r requirements.txt
+    - run: python -u -m relaxation.publication preflight --episode "$GITHUB_RUN_ID"
+    if: github.event_name != 'schedule' || vars.ENGLISH_SONG_AUTOMATION_ENABLED != 'false'
+    env:
+      DRIVE_TOKEN_JSON: ${{ secrets.DRIVE_TOKEN_JSON }}
+      DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
+      YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
+      EXPECTED_CHANNEL_ID: ${{ secrets.EXPECTED_CHANNEL_ID || vars.EXPECTED_CHANNEL_ID }}
+      FACEBOOK_PAGE_ACCESS_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
+      FACEBOOK_PAGE_ID: ${{ vars.FACEBOOK_PAGE_ID }}
+  plan:
+    needs: preflight
+    name: AI three-hour concept, one hundred views, twelve chapters and SEO
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      DRIVE_TOKEN_JSON: ${{ secrets.DRIVE_TOKEN_JSON }}
+      DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: pip install -r requirements.txt -r requirements-lyrics.txt
+    - run: python -u -m relaxation.production plan --out "$RELAX_OUT" --run-id "$GITHUB_RUN_ID"
+    - uses: actions/upload-artifact@v4
+      if: failure()
+      with:
+        name: planning-diagnostics-${{ github.run_id }}
+        path: output/relaxation-production/planning-diagnostics.json
+        if-no-files-found: warn
+        retention-days: 7
+    - uses: actions/upload-artifact@v4
+      with:
+        name: long-plan
+        path: output/relaxation-production/*.json
+        overwrite: true
+        retention-days: 7
+  images:
+    name: AI landscape batch · ${{ matrix.shard }} · five images
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard:
+        - 0
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
+        - 16
+        - 17
+        - 18
+        - 19
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: 'sudo fallocate -l 8G /swapfile-relax-image
+
+        sudo chmod 600 /swapfile-relax-image
+
+        sudo mkswap /swapfile-relax-image
+
+        sudo swapon /swapfile-relax-image
+
+        pip install --no-cache-dir torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+
+        pip install --no-cache-dir -r requirements-relaxation.txt
+
+        '
+    - uses: actions/download-artifact@v4
+      with:
+        name: long-plan
+        path: output/relaxation-production
+    - env:
+        IMAGE_INDEX: ${{ matrix.shard }}
+      run: python -u -m relaxation.production images --out "$RELAX_OUT" --index "$IMAGE_INDEX"
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: long-image-${{ matrix.shard }}
+        path: 'output/relaxation-production/scene-*.png
+
+          output/relaxation-production/depth-*.png
+
+          '
+        overwrite: true
+        retention-days: 7
+  music:
+    name: Original AI piano · parallel with images and rain
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      ACESTEP_SOURCE_DIR: ${{ github.workspace }}/.vendor/ace-step
+      ACESTEP_CHECKPOINTS_DIR: .models/acestep
+      ACESTEP_INIT_LLM: 'false'
+      CUDA_VISIBLE_DEVICES: ''
+      REFERENCE_AUDIO_PATH: ''
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/checkout@v4
+      with:
+        repository: ace-step/ACE-Step-1.5
+        ref: ca1e85fe9430179831e6bc6be790c332190a3866
+        path: .vendor/ace-step
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: 'bash scripts/install-runner-packages.sh ffmpeg libsndfile1
+
+        sudo fallocate -l 16G /swapfile-relax-music
+
+        sudo chmod 600 /swapfile-relax-music
+
+        sudo mkswap /swapfile-relax-music
+
+        sudo swapon /swapfile-relax-music
+
+        pip install --no-cache-dir torch==2.10.0 torchaudio==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+
+        pip install --no-cache-dir -r requirements.txt -r requirements-music-cpu.txt
+
+        '
+    - uses: actions/download-artifact@v4
+      with:
+        name: long-plan
+        path: output/relaxation-production
+    - run: python -u -m relaxation.preview music --out "$RELAX_OUT"
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: long-music
+        path: 'output/relaxation-production/music-original.wav
+
+          output/relaxation-production/music-state.json
+
+          '
+        overwrite: true
+        retention-days: 7
+  rain:
+    name: Natural recorded rain · parallel with piano and images
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: 'bash scripts/install-runner-packages.sh ffmpeg libsndfile1
+
+        pip install --no-cache-dir numpy Pillow scipy soundfile
+
+        '
+    - uses: actions/download-artifact@v4
+      with:
+        name: long-plan
+        path: output/relaxation-production
+    - run: python -u -m relaxation.preview nature --out "$RELAX_OUT"
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: long-rain
+        path: 'output/relaxation-production/rain*.wav
+
+          output/relaxation-production/rain-review.json
+
+          output/relaxation-production/rain-provenance.json
+
+          output/relaxation-production/nature-license.txt
+
+          '
+        overwrite: true
+        retention-days: 7
+  clips:
+    name: Reusable clips · ${{ matrix.shard }} · five images × four takes
+    needs:
+    - plan
+    - images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard:
+        - 0
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
+        - 16
+        - 17
+        - 18
+        - 19
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: 'bash scripts/install-runner-packages.sh ffmpeg fonts-dejavu-core
+
+        pip install numpy Pillow
+
+        '
+    - uses: actions/download-artifact@v4
+      with:
+        name: long-plan
+        path: output/relaxation-production
+    - uses: actions/download-artifact@v4
+      with:
+        pattern: long-image-*
+        merge-multiple: true
+        path: output/relaxation-production
+    - env:
+        IMAGE_INDEX: ${{ matrix.shard }}
+      run: python -u -m relaxation.production clips --out "$RELAX_OUT" --index "$IMAGE_INDEX"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: long-clips-${{ matrix.shard }}
+        path: output/relaxation-production/clip-*.mp4
+        overwrite: true
+        retention-days: 7
+  audio:
+    name: Continuous three-hour audio · parallel with clip rendering
+    needs:
+    - plan
+    - music
+    - rain
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: 'bash scripts/install-runner-packages.sh ffmpeg libsndfile1
+
+        pip install numpy Pillow scipy soundfile
+
+        '
+    - uses: actions/download-artifact@v4
+      with:
+        name: long-plan
+        path: output/relaxation-production
+    - uses: actions/download-artifact@v4
+      with:
+        name: long-music
+        path: output/relaxation-production
+    - uses: actions/download-artifact@v4
+      with:
+        name: long-rain
+        path: output/relaxation-production
+    - run: python -u -m relaxation.production audio --out "$RELAX_OUT"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: long-audio
+        path: 'output/relaxation-production/production-audio.m4a
+
+          output/relaxation-production/nature-license.txt
+
+          '
+        overwrite: true
+        retention-days: 7
+  assemble:
+    name: Fast concat · 3 hours · chapters and metadata
+    needs:
+    - plan
+    - images
+    - clips
+    - audio
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: 'bash scripts/install-runner-packages.sh ffmpeg fonts-dejavu-core
+
+        pip install numpy Pillow
+
+        '
+    - uses: actions/download-artifact@v4
+      with:
+        pattern: long-*
+        merge-multiple: true
+        path: output/relaxation-production
+    - run: python -u -m relaxation.production assemble --out "$RELAX_OUT"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: three-hour-relaxation-${{ github.run_id }}
+        path: 'output/relaxation-production/relaxation-3-hours.mp4
+
+          output/relaxation-production/thumbnail.jpg
+
+          output/relaxation-production/metadata.json
+
+          output/relaxation-production/plan.json
+
+          output/relaxation-production/chapters.txt
+
+          output/relaxation-production/production-report.json
+
+          output/relaxation-production/rain-provenance.json
+
+          output/relaxation-production/nature-license.txt
+
+          '
+        compression-level: 0
+        retention-days: 7
+  youtube:
+    name: Publish and verify YouTube
+    needs: assemble
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: pip install -r requirements.txt
+    - run: sudo apt-get update && bash scripts/install-runner-packages.sh ffmpeg
+    - uses: actions/download-artifact@v4
+      with:
+        name: three-hour-relaxation-${{ github.run_id }}
+        path: output/relaxation-production
+    - run: python -u -m relaxation.publication youtube --episode "$GITHUB_RUN_ID"
+    env:
+      DRIVE_TOKEN_JSON: ${{ secrets.DRIVE_TOKEN_JSON }}
+      DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
+      YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
+      EXPECTED_CHANNEL_ID: ${{ secrets.EXPECTED_CHANNEL_ID || vars.EXPECTED_CHANNEL_ID }}
+      FACEBOOK_PAGE_ACCESS_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
+      FACEBOOK_PAGE_ID: ${{ vars.FACEBOOK_PAGE_ID }}
+  facebook:
+    name: Publish and verify Facebook
+    needs: youtube
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: pip install -r requirements.txt
+    - run: python -u -m relaxation.publication facebook --episode "$GITHUB_RUN_ID"
+    env:
+      DRIVE_TOKEN_JSON: ${{ secrets.DRIVE_TOKEN_JSON }}
+      DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
+      YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
+      EXPECTED_CHANNEL_ID: ${{ secrets.EXPECTED_CHANNEL_ID || vars.EXPECTED_CHANNEL_ID }}
+      FACEBOOK_PAGE_ACCESS_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
+      FACEBOOK_PAGE_ID: ${{ vars.FACEBOOK_PAGE_ID }}
+  cleanup:
+    name: Clean Drive after both publications
+    needs: facebook
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    concurrency:
+      group: heart-and-mind-drive-cleanup
+      cancel-in-progress: false
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: pip install -r requirements.txt
+    - run: python -u -m relaxation.publication cleanup --episode "$GITHUB_RUN_ID"
+    env:
+      DRIVE_TOKEN_JSON: ${{ secrets.DRIVE_TOKEN_JSON }}
+      DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
+      YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
+      EXPECTED_CHANNEL_ID: ${{ secrets.EXPECTED_CHANNEL_ID || vars.EXPECTED_CHANNEL_ID }}
+      FACEBOOK_PAGE_ACCESS_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
+      FACEBOOK_PAGE_ID: ${{ vars.FACEBOOK_PAGE_ID }}
+'on':
+  schedule:
+  - cron: 0 21 * * *
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Use existing Heart and Mind publication enable flags
+        type: boolean
+        default: false
+      backup_to_drive:
+        description: Optional private backup when publishing is off
+        type: boolean
+        default: false
+  push:
+    branches:
+    - main
+    paths:
+    - .generation/relaxation-production-request.json
