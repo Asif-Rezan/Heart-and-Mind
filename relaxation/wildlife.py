@@ -49,6 +49,9 @@ def apply_wildlife(scenes,region):
    scene['composition_brief']='Peaceful outdoor forest-edge sanctuary garden path with natural foliage'
    scene['water_region']='none'
   elif animal in ('snake','bird','monkey','frog','kingfisher','sloth','butterfly'):
-   scene['composition_brief']='Natural eye-level wildlife composition with soft forest depth and clear habitat detail'
+   # Keep each scene's distinct nature subject instead of replacing most
+   # compositions with the same generic animal portrait.
+   existing=scene.get('composition_brief','Natural forest setting')
+   scene['composition_brief']=existing+'. Include the animal naturally within this scene, with realistic scale and clear habitat detail; avoid repeating the same centered animal portrait'
    scene['water_region']='none'
  return scenes

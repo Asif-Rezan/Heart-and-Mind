@@ -28,3 +28,13 @@ class WildlifeTests(unittest.TestCase):
    self.assertTrue(any(s['animal']!='none' and s['animal_brief'] in s['prompt'] for s in result['scenes']))
    self.assertTrue(all(s['prompt'].startswith('Ultra-realistic nature photograph') for s in result['scenes']))
    self.assertIn(result['wildlife_region'],{r[0] for r in REGIONS})
+
+class NatureBackgroundVarietyTests(unittest.TestCase):
+ def test_wildlife_preserves_distinct_nature_backgrounds(self):
+  scenes=[dict(view='AI scene',water_region='none') for _ in range(100)]
+  apply_briefs(scenes);original=[s['composition_brief'] for s in scenes]
+  apply_wildlife(scenes,REGIONS[0])
+  for before,scene in zip(original,scenes):
+   if scene['animal']!='cat':self.assertTrue(scene['composition_brief'].startswith(before))
+  self.assertEqual(len({s['shot_family'] for s in scenes}),20)
+  self.assertGreater(len({s['composition_brief'] for s in scenes}),50)
