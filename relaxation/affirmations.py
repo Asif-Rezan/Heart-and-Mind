@@ -49,12 +49,17 @@ def add_plan(out,plan):
  package=saved.get('package')
  history=store.load('relaxation/ideas.json',[])
  recent=[row for row in history[-20:] if row.get('run_id')!=run]
+ rounds=0
  while len(lines)<40:
+  rounds+=1
+  if rounds>8:raise ValueError(f'Affirmation repair exhausted; {len(lines)}/40 valid sentences retained')
+  count=min(20,40-len(lines))
+  schema['properties']['lines'].update(minItems=count,maxItems=count)
   errors=[]
   for attempt in range(3):
    prompt=('Write an original gentle EVENING AFFIRMATIONS package for a 30-minute video with warm natural female spoken voice, soft piano and real recorded rain. '
     'Same nature relaxation niche and this environment: '+plan['environment']+'. Theme: believable self-kindness, letting the day settle, small progress and patience. '
-    'Return TWENTY NEW unique first-person sentences, each 5-16 words, gentle and credible. No commands to breathe/close eyes, no guarantees, medical cures, perfection, wealth or manifestation. '
+    f'Return exactly {count} NEW unique first-person sentences, each 5-16 words, gentle and credible. No commands to breathe/close eyes, no guarantees, medical cures, perfection, wealth or manifestation. '
     'A short sentence is followed by 30+ seconds of music/rain; never repeat a sentence. '
     'Also write SEO title clearly naming affirmations, piano and rain, with one uppercase mood word (SOOTHING, CALM, PEACEFUL, SERENE, TRANQUIL or DREAMY); '
     'description opening explicitly says warm female spoken voice, piano and recorded rain; title/description fit evening unwinding, not all possible use cases. '
@@ -66,7 +71,11 @@ def add_plan(out,plan):
     response=request_story('chat/completions',dict(messages=[dict(role='user',content=prompt)],response_format=dict(type='json_schema',json_schema=dict(schema=schema)),max_completion_tokens=3000,validation_attempts=2))
     data=json.loads(response['choices'][0]['message']['content'])
     from jsonschema import validate as check
-    check(data,schema);validate_lines(data['lines'],lines)
+    check(data,schema)
+    accepted=[];rejected=[]
+    for candidate in data['lines']:
+     try:validate_lines([candidate],lines+accepted);accepted.append(candidate)
+     except ValueError as error:rejected.append(dict(text=candidate,reason=str(error)))
     if not all(re.search(r'\b'+w+r'\b',data['title'],re.I) for w in ['affirmations','piano','rain']):raise ValueError('Title needs affirmations, piano and rain')
     if not re.search(r'\b(voice|spoken|female|narration)\b',data['description'][:350],re.I):raise ValueError('Description needs spoken voice disclosure')
     if not 2<=len(data['headline'].split())<=4 or '?' in data['headline']:raise ValueError('Use 2-4 word truthful headline')
@@ -74,11 +83,15 @@ def add_plan(out,plan):
     if len({clean(t) for t in data['chapter_titles']})!=3:raise ValueError('Distinct chapter titles required')
     if len(set(t.lower() for t in data['tags']))!=len(data['tags']) or len(','.join(data['tags']))>450:raise ValueError('Invalid tag budget')
     if not re.search(r'\b(SOOTHING|CALM|PEACEFUL|SERENE|TRANQUIL|DREAMY)\b',data['title']):raise ValueError('Title needs one uppercase mood word')
+    if not accepted:raise ValueError('No valid new sentences: '+'; '.join(x['reason'] for x in rejected))
+    if rejected:
+     atomic(out/'affirmation-planning-diagnostics.json',dict(accepted=len(lines)+len(accepted),rejected=rejected,round=rounds))
+     print(json.dumps(dict(stage='affirmation_repair',accepted=len(accepted),rejected=len(rejected),reasons=sorted(set(x['reason'] for x in rejected)))),flush=True)
     break
    except (ValueError,KeyError,TypeError,ValidationError) as error:
     errors.append(str(error)[:180]);atomic(out/'affirmation-planning-diagnostics.json',dict(accepted=len(lines),attempt=attempt+1,reasons=errors))
-  else:raise ValueError('Affirmation generation failed bounded validation; accepted sentences retained')
-  package=package or data;lines.extend(data['lines']);store.save(key,dict(lines=lines,package=package));print(json.dumps(dict(stage='affirmation_script',accepted=len(lines))),flush=True)
+  else:raise ValueError('Affirmation generation failed: '+'; '.join(errors)+'; accepted sentences retained')
+  package=package or data;lines.extend(accepted);store.save(key,dict(lines=lines,package=package));print(json.dumps(dict(stage='affirmation_script',accepted=len(lines))),flush=True)
  plan.update(affirmation_mode=MODE,affirmations=[dict(start=4+i*45,text=line) for i,line in enumerate(lines)],voice=dict(model=REPO,revision=REVISION,voice=VOICE,speed=.9,gender='female'))
  title=package['title']
  if not re.search(r'\b(SOOTHING|CALM|PEACEFUL|SERENE|TRANQUIL|DREAMY)\b',title):title='SOOTHING '+title

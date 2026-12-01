@@ -29,6 +29,18 @@ class AffirmationTests(unittest.TestCase):
    self.assertEqual(ai.call_count,2);self.assertEqual(result['idea'],'Evening piano and rain');self.assertEqual(len(result['affirmations']),40)
    self.assertIn('10:00',result['youtube']['snippet']['description']);self.assertEqual(result['thumbnail']['audio_label'],a.LABEL)
    self.assertEqual(saved['relaxation/affirmation-drafts/123/script.json']['lines'],lines())
+ def test_invalid_sentence_is_repaired_without_discarding_valid_batch(self):
+  original=plan();original.pop('affirmation_mode');original.pop('affirmations')
+  store=Mock();saved={};store.load.side_effect=lambda key,default:copy.deepcopy(saved.get(key,default));store.save.side_effect=lambda key,value:saved.update({key:copy.deepcopy(value)})
+  def reply(values):
+   p=plan();return {'choices':[{'message':{'content':json.dumps(dict(title=p['title'],description='Warm female spoken voice with piano and recorded rain.',headline='LET TODAY GO',tags=p['youtube']['snippet']['tags'],chapter_titles=p['chapter_titles'],lines=values))}}]}
+  responses=[reply(lines()[:19]+['Everything in my life is perfect today.']),reply(lines()[19:39]),reply(lines()[39:])]
+  with tempfile.TemporaryDirectory() as directory,patch('relaxation.store.Store',return_value=store),patch('lyrics_cpu.request_story',side_effect=responses) as ai:
+   result=a.add_plan(Path(directory),original)
+   self.assertEqual([r['text'] for r in result['affirmations']],lines());self.assertEqual(ai.call_count,3)
+   schema=ai.call_args.kwargs if ai.call_args.kwargs else ai.call_args.args[1]
+   diagnostic=json.loads((Path(directory)/'affirmation-planning-diagnostics.json').read_text())
+   self.assertIn('miracle promises',diagnostic['rejected'][0]['reason'])
  def test_publication_requires_valid_spoken_plan_for_thirty_minutes(self):
   from relaxation.publication import validate
   p=plan();validate(p,p['youtube']);p['affirmations']=p['affirmations'][:2]
