@@ -79,6 +79,15 @@ jobs:
           run-id: ${{ steps.source.outputs.episode }}
           name: three-hour-relaxation-${{ steps.source.outputs.episode }}
           path: output/relaxation-production
+      - name: Check publication input inventory
+        run: |
+          python - <<'PYCODE'
+          import json,shutil
+          from pathlib import Path
+          root=Path('output/relaxation-production')
+          names=['plan.json','metadata.json','production-report.json','relaxation-3-hours.mp4','thumbnail.jpg']
+          print(json.dumps(dict(inputs={name:(root/name).is_file() for name in names},ffprobe=bool(shutil.which('ffprobe')))))
+          PYCODE
       - name: Restore and verify original YouTube publication
         if: steps.source.outputs.stage == 'youtube'
         env:

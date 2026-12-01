@@ -24,6 +24,10 @@ def require_config(fields):
 
 def failure_record(stage,error):
  record=dict(stage=stage,error_type=type(error).__name__)
+ if isinstance(error,FileNotFoundError):
+  known={'plan.json','metadata.json','production-report.json','video.mp4','relaxation-3-hours.mp4','thumbnail.jpg','ffprobe','ffmpeg'}
+  name=Path(str(error.filename or '')).name
+  record.update(code='publication_input_missing',file=name if name in known else 'unrecognized_input');return record
  from .archive import ArchiveError
  if isinstance(error,ArchiveError):
   record.update(code='lossless_archive_failed',operation=error.operation);return record
