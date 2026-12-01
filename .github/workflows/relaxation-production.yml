@@ -370,27 +370,22 @@ jobs:
         merge-multiple: true
         path: output/relaxation-production
     - run: python -u -m relaxation.production assemble --out "$RELAX_OUT"
+    - name: Verify complete publication artifact before upload
+      run: python -m relaxation.inputs check --root "$RELAX_OUT"
     - uses: actions/upload-artifact@v4
       with:
         name: three-hour-relaxation-${{ github.run_id }}
-        path: 'output/relaxation-production/relaxation-3-hours.mp4
-
+        path: |
+          output/relaxation-production/relaxation-3-hours.mp4
           output/relaxation-production/thumbnail.jpg
           output/relaxation-production/thumbnail-design.json
-
           output/relaxation-production/metadata.json
-
           output/relaxation-production/plan.json
-
           output/relaxation-production/chapters.txt
-
           output/relaxation-production/production-report.json
-
           output/relaxation-production/rain-provenance.json
-
           output/relaxation-production/nature-license.txt
-
-          '
+        if-no-files-found: error
         compression-level: 0
         retention-days: 7
   youtube:

@@ -24,6 +24,9 @@ def require_config(fields):
 
 def failure_record(stage,error):
  record=dict(stage=stage,error_type=type(error).__name__)
+ from .inputs import MissingInputs
+ if isinstance(error,MissingInputs):
+  record.update(code='publication_inputs_incomplete',files=error.names);return record
  if isinstance(error,FileNotFoundError):
   known={'plan.json','metadata.json','production-report.json','video.mp4','relaxation-3-hours.mp4','thumbnail.jpg','ffprobe','ffmpeg'}
   name=Path(str(error.filename or '')).name
@@ -220,6 +223,10 @@ def run(stage,episode,root):
   plan=json.loads((root/'plan.json').read_text());metadata=json.loads((root/'metadata.json').read_text());validate(plan,metadata)
   if plan!=store.load(f'relaxation/production-drafts/{episode}/plan.json',None):raise ValueError('AI plan differs from original Drive checkpoint')
   source=root/'relaxation-3-hours.mp4';target=root/'video.mp4'
+  from .inputs import MissingInputs
+  missing=[name for name in (*ESSENTIALS,'thumbnail.jpg') if not (root/name).is_file()]
+  if not source.is_file() and not target.is_file():missing.append(source.name)
+  if missing:raise MissingInputs(missing)
   if not target.exists():os.link(source,target)
   verify_media(root,plan)
   backup(root,episode,plan,store,state,save)

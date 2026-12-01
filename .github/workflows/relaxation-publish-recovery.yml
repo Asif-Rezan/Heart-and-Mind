@@ -54,7 +54,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt
-      - run: bash scripts/install-runner-packages.sh ffmpeg
+      - run: bash scripts/install-runner-packages.sh ffmpeg fonts-dejavu-core
       - name: Select original episode
         id: source
         env:
@@ -79,6 +79,29 @@ jobs:
           run-id: ${{ steps.source.outputs.episode }}
           name: three-hour-relaxation-${{ steps.source.outputs.episode }}
           path: output/relaxation-production
+      - name: Identify missing original thumbnail scene
+        id: thumbnail
+        if: steps.source.outputs.artifact == 'true'
+        run: |
+          python - <<'PYCODE'
+          import json,os
+          from pathlib import Path
+          root=Path('output/relaxation-production');plan=json.loads((root/'plan.json').read_text())
+          index=plan['thumbnail']['scene_index']
+          if type(index) is not int or not 0<=index<len(plan['scenes']):raise ValueError('Invalid thumbnail scene')
+          missing=not (root/'thumbnail.jpg').is_file()
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:out.write(f'missing={str(missing).lower()}\nshard={index//5}\n')
+          PYCODE
+      - uses: actions/download-artifact@v4
+        if: steps.thumbnail.outputs.missing == 'true'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.episode }}
+          name: long-image-${{ steps.thumbnail.outputs.shard }}
+          path: output/relaxation-production
+      - name: Rebuild omitted thumbnail from original generated image and AI plan
+        if: steps.thumbnail.outputs.missing == 'true'
+        run: python -m relaxation.inputs rebuild-thumbnail
       - name: Check publication input inventory
         run: |
           python - <<'PYCODE'
