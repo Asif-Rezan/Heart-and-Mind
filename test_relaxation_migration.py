@@ -12,7 +12,14 @@ class MigrationTests(unittest.TestCase):
   new=yaml.safe_load(Path('.github/workflows/relaxation-production.yml').read_text())
   old=yaml.safe_load(Path('.github/workflows/music.yml').read_text())
   events=new.get('on',new.get(True));old_events=old.get('on',old.get(True))
-  self.assertEqual(events['schedule'],[{'cron':'0 21 * * *'}]);self.assertNotIn('schedule',old_events)
+  self.assertEqual(events['schedule'],[{'cron':'30 15 * * *'}])
+  from datetime import datetime,timezone
+  from zoneinfo import ZoneInfo
+  minute,hour,*daily=events['schedule'][0]['cron'].split()
+  local=datetime(2026,12,1,int(hour),int(minute),tzinfo=timezone.utc).astimezone(ZoneInfo('Asia/Dhaka'))
+  self.assertEqual((local.hour,local.minute),(21,30))
+  self.assertEqual(daily,['*','*','*'])
+  self.assertNotIn('schedule',old_events)
   self.assertIn("github.event_name != 'workflow_dispatch' || inputs.publish",new['env']['ENGLISH_SONG_PUBLISH_ENABLED'])
   self.assertTrue(events['workflow_dispatch']['inputs']['publish']['default'])
   self.assertNotIn('if',new['jobs']['preflight'])
