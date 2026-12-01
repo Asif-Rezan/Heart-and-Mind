@@ -14,6 +14,7 @@ env:
   UPLOAD_MODE: public
   ENGLISH_SONG_PUBLISH_ENABLED: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && 'true' || 'false' }}
   ENGLISH_SONG_FACEBOOK_ENABLED: 'false' # Temporarily paused by owner
+  RELAXATION_FACEBOOK_PAUSE_POLICY: owner-paused-2026-11-30
   ENGLISH_SONG_CLEANUP_ENABLED: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && 'true' || 'false' }}
   ENGLISH_SONG_DRIVE_BACKUP: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish || inputs.backup_to_drive) &&
     'true' || 'false' }}
@@ -23,6 +24,9 @@ env:
 jobs:
   preflight:
     name: Verify publishing accounts before generation
+    concurrency:
+      group: heart-and-mind-drive-cleanup
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -390,6 +394,9 @@ jobs:
         retention-days: 7
   youtube:
     name: Publish and verify YouTube
+    concurrency:
+      group: heart-and-mind-drive-cleanup
+      cancel-in-progress: false
     needs: assemble
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -414,6 +421,7 @@ jobs:
         path: |
           output/relaxation-production/publication*.json
           output/relaxation-production/backup-report.json
+          output/relaxation-production/prior-cleanup-report.json
         if-no-files-found: warn
         retention-days: 14
     env:

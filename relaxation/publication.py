@@ -8,6 +8,7 @@ from .store import Store
 
 MEDIA=('video.mp4','video.mp4.zst','thumbnail.jpg')
 ESSENTIALS=('plan.json','metadata.json','production-report.json')
+FACEBOOK_PAUSE_POLICY='owner-paused-2026-11-30'
 
 CORE_CONFIG=('DRIVE_TOKEN_JSON','DRIVE_FOLDER_ID','YOUTUBE_TOKEN_JSON','EXPECTED_CHANNEL_ID')
 FACEBOOK_CONFIG=('FACEBOOK_PAGE_ACCESS_TOKEN','FACEBOOK_PAGE_ID')
@@ -97,7 +98,8 @@ def preflight():
  client=youtube_client()
  channels=client.channels().list(part='status',mine=True).execute(num_retries=3).get('items',[])
  if len(channels)!=1 or channels[0].get('status',{}).get('longUploadsStatus') in ('disallowed','eligible'):raise ValueError('Enable long YouTube uploads before a three-hour episode')
- Store()
+ store=Store()
+ reconcile_published(Path('output/relaxation-production'),store)
  report=dict(publishing=True,youtube='verified',drive='verified',facebook_required=enabled('FACEBOOK_ENABLED'),facebook='not_requested')
  if enabled('FACEBOOK_ENABLED'):
   missing=missing_config(FACEBOOK_CONFIG)
@@ -125,6 +127,16 @@ def backup(root,episode,plan,store,state,save):
   archive_info=pack(root/'video.mp4',root/video_name)
   atomic(root/'backup-report.json',dict(original_bytes=archive_info['source_size'],compressed_bytes=archive_info['size'],lossless_verified=True))
   print(json.dumps(dict(stage='lossless_backup_verified',**archive_info)),flush=True)
+ pending_bytes=0
+ for name in (video_name,'thumbnail.jpg'):
+  path=root/name;item=next((x for x in state['media'] if x['name']==name),None)
+  if not item or not store.verified(item['id'],base(episode)+'/'+name,item['size'],item['md5']):pending_bytes+=path.stat().st_size
+ if pending_bytes:
+  try:store.check_quota(pending_bytes)
+  except RuntimeError as error:
+   if str(error)!='Free storage allowance nearly full; no paid upgrade will be requested':raise
+   reconcile_published(root,store,current_episode=episode)
+   store.check_quota(pending_bytes)
  for name in (video_name,'thumbnail.jpg'):
   path=root/name;key=base(episode)+'/'+name
   with path.open('rb') as f:md5=hashlib.file_digest(f,'md5').hexdigest()
@@ -158,6 +170,11 @@ def cleanup(root,episode,store,state,save):
  if not state.get('backup_complete') or part.get('phase')!='published' or not part.get('thumbnail_uploaded'):raise ValueError('Verified public video/thumbnail and backup required before cleanup')
  remote=youtube_client().videos().list(part='snippet,status,processingDetails,contentDetails,paidProductPlacementDetails',id=part['video_id']).execute(num_retries=3).get('items',[])
  if len(remote)!=1 or remote[0].get('id')!=part['video_id'] or verified_phase(remote[0],part['upload_body'],required('EXPECTED_CHANNEL_ID'),part.get('synthetic_disclosure_receipt'),tag_receipt=part.get('tag_verification_receipt'))!='published':raise ValueError('Fresh public-HD YouTube verification failed; retain Drive media')
+ # Explicit owner pause applies to old checkpoints only after fresh YouTube
+ # verification. A false/missing Facebook flag alone never waives old policy.
+ if state['facebook_required'] and not enabled('FACEBOOK_ENABLED') and os.getenv('RELAXATION_FACEBOOK_PAUSE_POLICY')==FACEBOOK_PAUSE_POLICY:
+  state['facebook_policy_change']=dict(previous_required=True,required=False,reason=FACEBOOK_PAUSE_POLICY)
+  state['facebook_required']=False;save()
  if state['facebook_required']:
   import facebook_publish as fb
   fb.PAGE_ID=required('FACEBOOK_PAGE_ID');api=fb.Facebook(required('FACEBOOK_PAGE_ACCESS_TOKEN'));api.verify_page()
@@ -180,6 +197,28 @@ def cleanup(root,episode,store,state,save):
  atomic(root/'cleanup-report.json',report)
  if os.getenv('GITHUB_STEP_SUMMARY'):
   with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write('## Verified Heart and Mind Drive cleanup\n'+json.dumps(report)+'\n')
+ return report
+
+def reconcile_published(root,store,current_episode=None):
+ """Reclaim only history-indexed, freshly verified published relaxation media."""
+ if not enabled('PUBLISH_ENABLED') or not enabled('CLEANUP_ENABLED'):return {'disabled':True}
+ report=dict(cleaned=[],blocked=[])
+ history=store.load('relaxation/ideas.json',[])
+ if not isinstance(history,list):raise ValueError('Invalid relaxation history index')
+ seen=set()
+ for entry in history[-200:]:
+  episode=str(entry.get('run_id','')) if isinstance(entry,dict) else ''
+  if not re.fullmatch(r'[0-9]+',episode) or episode==str(current_episode) or episode in seen:continue
+  seen.add(episode);key=base(episode)+'/state.json';state=store.load(key,{})
+  if not state.get('backup_complete') or state.get('cleanup_complete') or state.get('youtube',{}).get('phase')!='published':continue
+  def save():store.save(key,state)
+  try:
+   result=cleanup(Path(root)/'prior-publications'/episode,episode,store,state,save)
+   report['cleaned'].append(dict(episode=episode,reclaimed_bytes=result['reclaimed_bytes']))
+  except (ValueError,ConfigurationError) as error:
+   report['blocked'].append(dict(episode=episode,error_type=type(error).__name__))
+ atomic(Path(root)/'prior-cleanup-report.json',report)
+ print(json.dumps(dict(stage='prior_publication_cleanup',**report)),flush=True)
  return report
 
 def diagnose(episode):
