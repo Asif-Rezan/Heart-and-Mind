@@ -2,7 +2,7 @@
 import argparse,json
 from pathlib import Path
 
-ARTIFACT_FILES=('relaxation-3-hours.mp4','thumbnail.jpg','thumbnail-design.json','metadata.json','plan.json','chapters.txt','production-report.json','rain-provenance.json','nature-license.txt')
+ARTIFACT_FILES=('relaxation-episode.mp4','thumbnail.jpg','thumbnail-design.json','metadata.json','plan.json','chapters.txt','production-report.json','rain-provenance.json','nature-license.txt')
 
 class MissingInputs(ValueError):
  def __init__(self,names):
@@ -11,9 +11,11 @@ class MissingInputs(ValueError):
 
 def check(root):
  root=Path(root)
- missing=[name for name in ARTIFACT_FILES if not (root/name).is_file() or (root/name).stat().st_size==0]
+ files=list(ARTIFACT_FILES)
+ if not (root/files[0]).exists() and (root/'relaxation-3-hours.mp4').exists():files[0]='relaxation-3-hours.mp4'
+ missing=[name for name in files if not (root/name).is_file() or (root/name).stat().st_size==0]
  if missing:raise MissingInputs(missing)
- return {'publication_inputs':'verified','files':list(ARTIFACT_FILES)}
+ return {'publication_inputs':'verified','files':files}
 
 def rebuild_thumbnail(root):
  from PIL import Image

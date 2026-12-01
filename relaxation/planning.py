@@ -20,7 +20,7 @@ def schema_for(seconds=60,image_count=6):
  schema['properties']['scenes'].update(minItems=image_count,maxItems=image_count)
  schema['properties']['thumbnail']['properties']['scene_index']['maximum']=image_count-1
  if seconds>60:
-  count=(seconds+899)//900
+  count=3 if seconds==1800 else (seconds+899)//900
   schema['properties']['chapter_titles']=dict(type='array',items=text(50),minItems=count,maxItems=count)
   schema['required'].append('chapter_titles')
  return schema
@@ -78,6 +78,8 @@ def generate(out,run,seed_fn,seconds=60,image_count=6):
     'Use one uppercase mood word in the title, e.g. CALM. Chapters and all packaging must describe this actual piano/rain content, not an unrelated montage. '
     'Thumbnail scene_index is 0-19. Chapter timestamps are added automatically. Creative seed '+str(seed_fn(run,500))+
     '. Avoid these recent concepts and close titles: '+json.dumps(history[-30:]))
+  if seconds==1800:
+   prompt=prompt.replace('THREE-HOUR','THIRTY-MINUTE').replace('TWELVE chapter_titles','THREE chapter_titles').replace('every 15 minutes','every 10 minutes').replace('1080 ten-second slots','180 ten-second slots')
   if seconds>60 and image_count>20:
    prompt=prompt.replace('TWENTY distinct reusable scene views','the first TWENTY distinct anchor scene views of a 100-image pool').replace('20 AI images are reused','100 AI images will be reused')
   prompt+=' Rain sound is a licensed real field recording, not AI synthesis; do not claim AI-generated rain. A short rain-source credit will be appended to the description automatically; do not write your own credit or production disclaimer.'

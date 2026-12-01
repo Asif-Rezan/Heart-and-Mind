@@ -1,5 +1,5 @@
 """Three-hour relaxation media generation using reusable CPU-rendered clips."""
-import argparse,json,random,subprocess,math
+import argparse,json,random,subprocess,math,os
 from pathlib import Path
 from .preview import seed,image_at,atmospheric,thumbnail,extend
 from .editing import FEATURES
@@ -14,7 +14,7 @@ def build_timeline(image_count=100,seconds=10800,seed_value=0):
  # A new run gets a different order, while four camera takes rotate each cycle.
  for slot,start in enumerate(range(0,seconds,10)):
   image=order[slot%image_count];variant=(slot//image_count)%4
-  rows.append(dict(start=start,duration=10,image=image,variant=variant,chapter=start//900))
+  rows.append(dict(start=start,duration=10,image=image,variant=variant,chapter=start//(600 if seconds==1800 else 900)))
 
  return rows
 
@@ -42,9 +42,10 @@ def timestamp(seconds):
  h,rest=divmod(seconds,3600);m,s=divmod(rest,60)
  return f'{h:02d}:{m:02d}:{s:02d}' if h else f'{m:02d}:{s:02d}'
 def chapter_text(titles,seconds=10800):
- count=math.ceil(seconds/900)
+ interval=600 if seconds==1800 else 900
+ count=math.ceil(seconds/interval)
  if len(titles)!=count or any(not isinstance(t,str) or not t.strip() for t in titles):raise ValueError('One nonempty AI chapter title per fifteen-minute block is required')
- return '\n'.join(f'{timestamp(i*900)} {t.strip()}' for i,t in enumerate(titles))
+ return '\n'.join(f'{timestamp(i*interval)} {t.strip()}' for i,t in enumerate(titles))
 
 def clip_worker(out,index):
  data=json.loads((out/'plan.json').read_text());scene=data['scenes'][index]
@@ -61,7 +62,9 @@ def clip_worker(out,index):
  with Image.open(out/f'depth-{next_index:02d}.png') as d:next_depth=d.convert('L')
  if advanced:next_renderer=SceneRenderer(next_source,next_depth,data['scenes'][next_index],seed(data['run_id'],next_index+1200))
  cameras=['pan_left','pan_right','zoom_in','zoom_out']
- for variant,camera in enumerate(cameras):
+ variants=sorted({r['variant'] for r in data['timeline'] if r['image']==index}) if data.get('affirmation_mode') else range(4)
+ for variant in variants:
+  camera=cameras[variant]
   row=dict(scene,camera=camera);target=out/f'clip-{index:02d}-{variant}.mp4'
   cmd=['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','1280x720','-r','24','-i','pipe:0','-an','-c:v','libx264','-preset','fast','-crf','20','-pix_fmt','yuv420p','-video_track_timescale','24000',str(target)]
   proc=subprocess.Popen(cmd,stdin=subprocess.PIPE)
@@ -113,6 +116,23 @@ def audio_worker(out):
  if abs(float(report['format']['duration'])-seconds)>.1 or stream['channels']!=2 or int(stream['sample_rate'])!=48000:
   raise ValueError('Encoded production audio failed duration/stereo validation')
  pending.replace(target)
+ if data.get('affirmation_mode'):
+  voice=out/'affirmation-voice.wav'
+  if not voice.is_file():raise ValueError('Female affirmation voice is required; refusing instrumental-only fallback')
+  import hashlib
+  receipt=json.loads((out/'affirmation-voice-report.json').read_text())
+  with voice.open('rb') as handle:actual_voice=hashlib.file_digest(handle,'sha256').hexdigest()
+  if receipt.get('sha256')!=actual_voice or len(receipt.get('utterances',[]))!=40:raise ValueError('Narration checksum/count differs from generated voice receipt')
+  duck='[0:a]asplit=2[vkey][voice];[vkey]apad[key];[1:a][key]sidechaincompress=threshold=0.015:ratio=4:attack=80:release=900[bed];[bed][voice]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.89:level=false[mix]'
+  subprocess.run(['ffmpeg','-v','error','-y','-i',str(voice),'-i',str(target),'-filter_complex',duck,'-map','[mix]','-t',str(seconds),'-ar','48000','-ac','2','-c:a','aac','-b:a','192k',str(pending)],check=True,timeout=1800)
+  pending.replace(target)
+  final=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_format','-show_streams','-of','json',str(target)]))
+  audio=next(s for s in final['streams'] if s['codec_type']=='audio')
+  if abs(float(final['format']['duration'])-seconds)>.1 or audio['channels']!=2 or int(audio['sample_rate'])!=48000:raise ValueError('Spoken master duration/stereo verification failed')
+ if data.get('affirmation_mode'):
+  from asmr.plan import atomic
+  with target.open('rb') as handle:master_hash=__import__('hashlib').file_digest(handle,'sha256').hexdigest()
+  atomic(out/'affirmation-mix-report.json',dict(voice_sha256=actual_voice,audio_sha256=master_hash,seconds=seconds,utterances=40,ducked=True))
  print(json.dumps(dict(stage='audio_verified',seconds=seconds,channels=2,sample_rate=48000)),flush=True)
 
 def label_clip(base,target,text,*,intro=False,credits=False):
@@ -134,14 +154,21 @@ def label_clip(base,target,text,*,intro=False,credits=False):
 
 def assemble(out):
  data=json.loads((out/'plan.json').read_text());rows=data['timeline']
- if len(rows)!=1080 or data['seconds']!=10800:raise ValueError('Expected exact three-hour timeline')
+ if data.get('affirmation_mode'):
+  from .affirmations import validate as validate_affirmations
+  validate_affirmations(data)
+  mix=json.loads((out/'affirmation-mix-report.json').read_text())
+  with (out/'production-audio.m4a').open('rb') as handle:audio_hash=__import__('hashlib').file_digest(handle,'sha256').hexdigest()
+  if mix.get('audio_sha256')!=audio_hash or mix.get('utterances')!=40 or not mix.get('ducked'):raise ValueError('Verified spoken mix receipt required before assembly')
+ seconds=data['seconds'];chapter_seconds=600 if seconds==1800 else 900;chapters=math.ceil(seconds/chapter_seconds)
+ if seconds not in (1800,10800) or len(rows)!=seconds//10:raise ValueError('Unexpected production duration/timeline')
  for a,b in zip(rows,rows[1:]):
   if a['image']==b['image']:raise ValueError('Adjacent duplicate image in production timeline')
  labeled={}
  if data.get('editing_profile')=='nature-polish-v1':
   from .editing import font
-  for chapter in range(12):
-   slot=chapter*90;row=rows[slot];base=out/f"clip-{row['image']:02d}-{row['variant']}.mp4"
+  for chapter in range(chapters):
+   slot=chapter*(chapter_seconds//10);row=rows[slot];base=out/f"clip-{row['image']:02d}-{row['variant']}.mp4"
    label=data['title'] if chapter==0 else data['chapter_titles'][chapter]
    labeled[slot]=out/f'chapter-labeled-{chapter:02d}.mp4'
    label_clip(base,labeled[slot],label,intro=chapter==0)
@@ -154,30 +181,34 @@ def assemble(out):
    path=labeled.get(slot) or out/f"clip-{row['image']:02d}-{row['variant']}.mp4"
    if not path.exists():raise ValueError('Missing reusable clip '+str(path))
    f.write("file '"+path.name+"'\n")
- target=out/'relaxation-3-hours.mp4'
+ target=out/('relaxation-episode.mp4' if seconds==1800 else 'relaxation-3-hours.mp4')
  def escaped(text):
   text=' '.join(text.split())
   for char in ['\\','=',';','#']:text=text.replace(char,'\\'+char)
   return text
  metadata=[';FFMETADATA1','title='+escaped(data['title'])]
  for i,title in enumerate(data['chapter_titles']):
-  metadata.extend(['[CHAPTER]','TIMEBASE=1/1000',f'START={i*900000}',f'END={(i+1)*900000}','title='+escaped(title)])
+  metadata.extend(['[CHAPTER]','TIMEBASE=1/1000',f'START={i*chapter_seconds*1000}',f'END={(i+1)*chapter_seconds*1000}','title='+escaped(title)])
  (out/'chapters.ffmeta').write_text('\n'.join(metadata)+'\n')
- subprocess.run(['ffmpeg','-v','error','-y','-f','concat','-safe','1','-i',str(out/'concat.txt'),'-i',str(out/'production-audio.m4a'),'-f','ffmetadata','-i',str(out/'chapters.ffmeta'),'-map_metadata','2','-map_chapters','2','-map','0:v:0','-map','1:a:0','-c','copy','-t','10800','-movflags','+faststart',str(target)],check=True)
+ subprocess.run(['ffmpeg','-v','error','-y','-f','concat','-safe','1','-i',str(out/'concat.txt'),'-i',str(out/'production-audio.m4a'),'-f','ffmetadata','-i',str(out/'chapters.ffmeta'),'-map_metadata','2','-map_chapters','2','-map','0:v:0','-map','1:a:0','-c','copy','-t',str(seconds),'-movflags','+faststart',str(target)],check=True)
  probe=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_format','-show_streams','-show_chapters','-of','json',str(target)]))
- if abs(float(probe['format']['duration'])-10800)>.1:raise ValueError('Wrong production draft duration')
+ if abs(float(probe['format']['duration'])-seconds)>.1:raise ValueError('Wrong production draft duration')
  video=next(s for s in probe['streams'] if s['codec_type']=='video')
- if int(video['nb_frames'])!=259200:raise ValueError('Wrong production video frame count')
- if len(probe.get('chapters',[]))!=12:raise ValueError('Embedded chapters are missing')
+ if int(video['nb_frames'])!=seconds*24:raise ValueError('Wrong production video frame count')
+ if len(probe.get('chapters',[]))!=chapters:raise ValueError('Embedded chapters are missing')
  images=[Image.open(out/f'scene-{i:02d}.png').convert('RGB') for i in range(len(data['scenes']))];thumbnail(out,images,data)
  (out/'chapters.txt').write_text(data['chapters']+'\n')
  with target.open('rb') as handle:video_hash=__import__('hashlib').file_digest(handle,'sha256').hexdigest()
- (out/'production-report.json').write_text(json.dumps(dict(seconds=10800,frames=259200,unique_images=len(data['scenes']),reusable_clips=len(data['scenes'])*4,slots=1080,adjacent_duplicate_images=False,chapters=12,publication=False,attribution_mode=data.get('attribution_mode','description'),sound_credit=data.get('sound_credit',''),video_sha256=video_hash,editing_features=FEATURES if data.get('editing_profile')=='nature-polish-v1' else [],transitions='Two-second smooth dissolves baked into reusable clips'),indent=2))
+ (out/'production-report.json').write_text(json.dumps(dict(seconds=seconds,frames=seconds*24,unique_images=len(data['scenes']),affirmation_mode=data.get('affirmation_mode'),narration_utterances=len(data.get('affirmations',[])),reusable_clips=len({(r['image'],r['variant']) for r in rows}),slots=len(rows),adjacent_duplicate_images=False,chapters=chapters,publication=False,attribution_mode=data.get('attribution_mode','description'),sound_credit=data.get('sound_credit',''),video_sha256=video_hash,editing_features=FEATURES if data.get('editing_profile')=='nature-polish-v1' else [],transitions='Two-second smooth dissolves baked into reusable clips'),indent=2))
 def main(argv=None):
- p=argparse.ArgumentParser();p.add_argument('stage',choices=['plan','images','clips','audio','assemble']);p.add_argument('--out',type=Path,default=Path('output/relaxation-production'));p.add_argument('--run-id',default='local');p.add_argument('--index',type=int,choices=range(20),default=0);a=p.parse_args(argv);a.out.mkdir(parents=True,exist_ok=True)
+ p=argparse.ArgumentParser();p.add_argument('stage',choices=['plan','images','clips','audio','assemble']);p.add_argument('--out',type=Path,default=Path('output/relaxation-production'));p.add_argument('--run-id',default='local');p.add_argument('--seconds',type=int,choices=[1800,10800],default=1800);p.add_argument('--index',type=int,choices=range(20),default=0);a=p.parse_args(argv);a.out.mkdir(parents=True,exist_ok=True)
  if a.stage=='plan':
   from .planning import generate
-  return generate(a.out,a.run_id,seed,seconds=10800,image_count=100)
+  result=generate(a.out,a.run_id,seed,seconds=a.seconds,image_count=100)
+  if os.getenv('RELAXATION_AFFIRMATIONS_ENABLED')=='true':
+   from .affirmations import add_plan
+   result=add_plan(a.out,result)
+  return result
  if a.stage=='images':return image_shard(a.out,a.index)
  if a.stage=='clips':return clip_shard(a.out,a.index)
  if a.stage=='audio':return audio_worker(a.out)

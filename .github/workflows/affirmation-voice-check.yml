@@ -1,0 +1,43 @@
+name: Verify warm female affirmation voice on CPU
+on:
+  push:
+    branches: [main]
+    paths: [relaxation/affirmations.py, requirements-affirmations.txt, .github/workflows/affirmation-voice-check.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  voice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: |
+        bash scripts/install-runner-packages.sh ffmpeg libsndfile1 espeak-ng
+        pip install --no-cache-dir torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+        pip install --no-cache-dir -r requirements.txt -r requirements-affirmations.txt
+    - name: Synthesize and verify real female voice sample
+      run: |
+        python - <<'PY'
+        import numpy as np, soundfile as sf
+        from pathlib import Path
+        from relaxation.affirmations import voice_engine,RATE
+        out=Path('output/affirmation-voice-check');out.mkdir(parents=True,exist_ok=True)
+        speak=voice_engine()
+        clips=[speak(text) for text in ['I can let today be enough.','I can take things one step at a time.']]
+        for clip in clips:
+            if not RATE*.5<len(clip)<RATE*15 or not np.isfinite(clip).all() or np.sqrt(np.mean(clip**2))<1e-5:raise ValueError('Invalid real voice sample')
+        sf.write(out/'warm-female-affirmation-sample.wav',np.concatenate([clips[0],np.zeros(RATE*3),clips[1]]),RATE)
+        print('Real Kokoro af_heart female voice verified on CPU')
+        PY
+    - uses: actions/upload-artifact@v4
+      with:
+        name: warm-female-affirmation-voice
+        path: output/affirmation-voice-check/*.wav
+        if-no-files-found: error
+        retention-days: 7

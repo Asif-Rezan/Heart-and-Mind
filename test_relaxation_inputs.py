@@ -9,7 +9,7 @@ class PublicationInputTests(unittest.TestCase):
  def test_actual_yaml_transports_each_required_file_on_its_own_line(self):
   workflow=yaml.safe_load(Path('.github/workflows/relaxation-production.yml').read_text())
   steps=workflow['jobs']['assemble']['steps'];upload=next(s for s in steps if s.get('uses','').startswith('actions/upload-artifact'))
-  self.assertEqual(upload['with']['path'].splitlines(),['output/relaxation-production/'+name for name in ARTIFACT_FILES])
+  self.assertEqual(upload['with']['path'].splitlines(),['output/relaxation-production/'+name for name in ARTIFACT_FILES[:3]]+['output/relaxation-production/affirmation-voice-report.json']+['output/relaxation-production/'+name for name in ARTIFACT_FILES[3:]])
   self.assertEqual(upload['with']['if-no-files-found'],'error')
   self.assertTrue(any('relaxation.inputs check' in s.get('run','') for s in steps))
  def test_missing_and_empty_file_stop_artifact_handoff(self):

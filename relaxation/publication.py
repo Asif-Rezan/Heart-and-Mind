@@ -29,7 +29,7 @@ def failure_record(stage,error):
  if isinstance(error,MissingInputs):
   record.update(code='publication_inputs_incomplete',files=error.names);return record
  if isinstance(error,FileNotFoundError):
-  known={'plan.json','metadata.json','production-report.json','video.mp4','relaxation-3-hours.mp4','thumbnail.jpg','ffprobe','ffmpeg'}
+  known={'plan.json','metadata.json','production-report.json','video.mp4','relaxation-3-hours.mp4','relaxation-episode.mp4','thumbnail.jpg','ffprobe','ffmpeg'}
   name=Path(str(error.filename or '')).name
   record.update(code='publication_input_missing',file=name if name in known else 'unrecognized_input');return record
  from .archive import ArchiveError
@@ -56,8 +56,8 @@ def base(episode):
  return 'relaxation/runs/'+str(episode)
 
 def validate(plan, metadata):
-    if plan.get('seconds') != 10800 or len(plan.get('scenes', [])) != 100:
-        raise ValueError('Only the full three-hour episode may be published')
+    if plan.get('seconds') not in (1800,10800) or len(plan.get('scenes', [])) != 100:
+        raise ValueError('Expected a complete supported production episode')
     if metadata != plan['youtube'] or plan.get('nature_backend') != 'field_recording':
         raise ValueError('Metadata or licensed rain source mismatch')
     if metadata['snippet'].get('categoryId')!='10' or metadata.get('status',{}).get('containsSyntheticMedia') is not True or metadata.get('status',{}).get('selfDeclaredMadeForKids') is not False or metadata.get('paidProductPlacementDetails',{}).get('hasPaidProductPlacement') is not False:
@@ -73,6 +73,9 @@ def validate(plan, metadata):
         tags=snippet.get('tags',[])
         if not 8<=len(tags)<=15 or len(','.join(tags))>450 or len(set(t.lower() for t in tags))!=len(tags) or len(snippet['description'])>5000:
             raise ValueError('Invalid relaxation search metadata budget')
+    if plan.get('seconds')==1800:
+        from .affirmations import validate as validate_affirmations
+        validate_affirmations(plan)
     credit=plan.get('sound_credit','') if plan.get('attribution_mode')=='video_outro' else metadata['snippet']['description']
     if 'alex36917' not in credit or plan['chapters'] not in metadata['snippet']['description']:
         raise ValueError('Rain attribution and chapters are required')
@@ -83,10 +86,11 @@ def verify_media(root,plan):
  source=root/'video.mp4'
  report=json.loads((root/'production-report.json').read_text())
  with source.open('rb') as f:actual_hash=hashlib.file_digest(f,'sha256').hexdigest()
+ if plan.get('affirmation_mode') and (report.get('affirmation_mode')!=plan['affirmation_mode'] or report.get('narration_utterances')!=40):raise ValueError('Spoken affirmation assembly receipt missing')
  if report.get('video_sha256')!=actual_hash:raise ValueError('Rendered relaxation video checksum differs from assembly receipt')
  probe=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_format','-show_streams','-show_chapters','-of','json',str(source)]))
  video=next(s for s in probe['streams'] if s['codec_type']=='video')
- if abs(float(probe['format']['duration'])-10800)>.1 or (video['width'],video['height'])!=(1280,720) or len(probe.get('chapters',[]))!=12:raise ValueError('Full relaxation video duration/resolution/chapters invalid')
+ if abs(float(probe['format']['duration'])-plan['seconds'])>.1 or (video['width'],video['height'])!=(1280,720) or len(probe.get('chapters',[]))!=(3 if plan['seconds']==1800 else ((plan['seconds']+899)//900)):raise ValueError('Full relaxation video duration/resolution/chapters invalid')
  with Image.open(root/'thumbnail.jpg') as image:
   if image.size!=(1920,1080) or (root/'thumbnail.jpg').stat().st_size>=2000000:raise ValueError('Invalid relaxation thumbnail')
 
@@ -97,7 +101,7 @@ def preflight():
  from pipeline import youtube_client
  client=youtube_client()
  channels=client.channels().list(part='status',mine=True).execute(num_retries=3).get('items',[])
- if len(channels)!=1 or channels[0].get('status',{}).get('longUploadsStatus') in ('disallowed','eligible'):raise ValueError('Enable long YouTube uploads before a three-hour episode')
+ if len(channels)!=1 or channels[0].get('status',{}).get('longUploadsStatus') in ('disallowed','eligible'):raise ValueError('Enable long YouTube uploads before production')
  store=Store()
  reconcile_published(Path('output/relaxation-production'),store)
  report=dict(publishing=True,youtube='verified',drive='verified',facebook_required=enabled('FACEBOOK_ENABLED'),facebook='not_requested')
@@ -261,7 +265,7 @@ def run(stage,episode,root):
   if state.get('youtube',{}).get('upload_started') and not state['youtube'].get('video_id'):raise ValueError('Ambiguous YouTube upload requires reconciliation; refusing duplicate')
   plan=json.loads((root/'plan.json').read_text());metadata=json.loads((root/'metadata.json').read_text());validate(plan,metadata)
   if plan!=store.load(f'relaxation/production-drafts/{episode}/plan.json',None):raise ValueError('AI plan differs from original Drive checkpoint')
-  source=root/'relaxation-3-hours.mp4';target=root/'video.mp4'
+  source=root/('relaxation-episode.mp4' if (root/'relaxation-episode.mp4').exists() else 'relaxation-3-hours.mp4');target=root/'video.mp4'
   from .inputs import MissingInputs
   missing=[name for name in (*ESSENTIALS,'thumbnail.jpg') if not (root/name).is_file()]
   if not source.is_file() and not target.is_file():missing.append(source.name)

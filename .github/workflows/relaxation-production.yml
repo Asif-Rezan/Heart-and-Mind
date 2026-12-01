@@ -1,5 +1,5 @@
-name: Heart and Mind · relaxing piano and natural rain
-run-name: Heart and Mind relaxation · ${{ github.run_id }}
+name: Heart and Mind · 30-minute evening affirmations
+run-name: Heart and Mind evening affirmations · ${{ github.run_id }}
 permissions:
   contents: read
 concurrency:
@@ -7,6 +7,7 @@ concurrency:
   cancel-in-progress: false
 env:
   RELAX_OUT: output/relaxation-production
+  RELAXATION_AFFIRMATIONS_ENABLED: 'true'
   HF_HUB_DISABLE_XET: '1'
   HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
   OMP_NUM_THREADS: '4'
@@ -54,7 +55,7 @@ jobs:
       FACEBOOK_PAGE_ID: ${{ vars.FACEBOOK_PAGE_ID }}
   plan:
     needs: preflight
-    name: AI three-hour concept, one hundred views, twelve chapters and SEO
+    name: AI thirty-minute concept, fresh affirmations, images and SEO
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     env:
@@ -68,7 +69,7 @@ jobs:
       with:
         python-version: '3.12'
     - run: pip install -r requirements.txt -r requirements-lyrics.txt
-    - run: python -u -m relaxation.production plan --out "$RELAX_OUT" --run-id "$GITHUB_RUN_ID"
+    - run: python -u -m relaxation.production plan --out "$RELAX_OUT" --run-id "$GITHUB_RUN_ID" --seconds 1800
     - uses: actions/upload-artifact@v4
       if: failure()
       with:
@@ -81,6 +82,36 @@ jobs:
         name: long-plan
         path: output/relaxation-production/*.json
         overwrite: true
+        retention-days: 7
+  voice:
+    name: Warm female affirmation voice · CPU
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: |
+        bash scripts/install-runner-packages.sh ffmpeg libsndfile1 espeak-ng
+        pip install --no-cache-dir torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+        pip install --no-cache-dir -r requirements.txt -r requirements-affirmations.txt
+    - uses: actions/download-artifact@v4
+      with:
+        name: long-plan
+        path: output/relaxation-production
+    - run: python -u -m relaxation.affirmations voice --out "$RELAX_OUT"
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: long-voice
+        path: |
+          output/relaxation-production/affirmation-voice.wav
+          output/relaxation-production/affirmation-voice-report.json
+        if-no-files-found: error
         retention-days: 7
   images:
     name: AI landscape batch · ${{ matrix.shard }} · five images
@@ -305,11 +336,12 @@ jobs:
         overwrite: true
         retention-days: 7
   audio:
-    name: Continuous three-hour audio · parallel with clip rendering
+    name: Thirty-minute spoken affirmations, piano and rain
     needs:
     - plan
     - music
     - rain
+    - voice
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -336,19 +368,22 @@ jobs:
       with:
         name: long-rain
         path: output/relaxation-production
+    - uses: actions/download-artifact@v4
+      with:
+        name: long-voice
+        path: output/relaxation-production
     - run: python -u -m relaxation.production audio --out "$RELAX_OUT"
     - uses: actions/upload-artifact@v4
       with:
         name: long-audio
-        path: 'output/relaxation-production/production-audio.m4a
-
+        path: |
+          output/relaxation-production/production-audio.m4a
+          output/relaxation-production/affirmation-mix-report.json
           output/relaxation-production/nature-license.txt
-
-          '
         overwrite: true
         retention-days: 7
   assemble:
-    name: Fast concat · 3 hours · chapters and metadata
+    name: Fast concat · 30 minutes · chapters and metadata
     needs:
     - plan
     - images
@@ -378,11 +413,12 @@ jobs:
       run: python -m relaxation.inputs check --root "$RELAX_OUT"
     - uses: actions/upload-artifact@v4
       with:
-        name: three-hour-relaxation-${{ github.run_id }}
+        name: relaxation-episode-${{ github.run_id }}
         path: |
-          output/relaxation-production/relaxation-3-hours.mp4
+          output/relaxation-production/relaxation-episode.mp4
           output/relaxation-production/thumbnail.jpg
           output/relaxation-production/thumbnail-design.json
+          output/relaxation-production/affirmation-voice-report.json
           output/relaxation-production/metadata.json
           output/relaxation-production/plan.json
           output/relaxation-production/chapters.txt
@@ -411,7 +447,7 @@ jobs:
     - run: sudo apt-get update && bash scripts/install-runner-packages.sh ffmpeg
     - uses: actions/download-artifact@v4
       with:
-        name: three-hour-relaxation-${{ github.run_id }}
+        name: relaxation-episode-${{ github.run_id }}
         path: output/relaxation-production
     - run: python -u -m relaxation.publication youtube --episode "$GITHUB_RUN_ID"
     - uses: actions/upload-artifact@v4

@@ -1,3 +1,11 @@
+## Current production: 30-minute evening affirmations
+
+New daily/manual episodes are **30 minutes**, with a warm adult female Kokoro `af_heart` voice on CPU. Qwen writes a new episode-specific title, description, SEO tags, thumbnail headline, chapter names and forty unique, brief first-person affirmations. Every 45-second slot has one sentence (maximum 15 seconds of speech), leaving at least 30 seconds of piano/rain-only listening. Speech spans the entire half hour, not just the opening. Repeated lines, absolute/miracle claims and repeated recent title/headline wording are rejected with bounded correction attempts and saved progress.
+
+The 100 AI nature images remain in 20 parallel image jobs (five images each); the timeline changes views every 10 seconds without adjacent duplicates. Only needed camera variants are rendered for the 180-slot half-hour timeline. The thumbnail retains the AI-selected nature scene and complementary headline colour, with a clear **SPOKEN AFFIRMATIONS** label. Titles disclose affirmations, piano and rain; description openings disclose spoken female voice. Actual 00:00, 10:00 and 20:00 chapter timestamps are inserted automatically. The existing YouTube publishing, Facebook pause, guarded Drive cleanup and daily schedule remain enabled as configured.
+
+A parallel voice job creates verified sparse narration. The final mixer smoothly ducks piano/rain beneath speech and restores it between sentences. Checksums and speech-count receipts follow narration through mixing, assembly and publication; there is no silent instrumental fallback. Voice download/model failures stop the voice job. A separate CPU voice-check workflow synthesizes a real sample using pinned Kokoro weights. Historical three-hour artifacts and publication recovery remain supported; new artifacts are named `relaxation-episode-<run>` with `relaxation-episode.mp4`.
+
 # Heart and Mind — relaxing piano and natural rain
 
 The active niche now matches `Asif-Rezan/youtube-motivation-automation`: three-hour
