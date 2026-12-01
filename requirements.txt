@@ -15,3 +15,6 @@ scipy>=1.14,<2
 
 # Lossless long-range compression for repeated three-hour video backups.
 zstandard==0.25.0
+
+# Sparse narration WAV I/O and audio regression checks.
+soundfile>=0.13,<0.14
