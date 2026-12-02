@@ -12,7 +12,7 @@ class MigrationTests(unittest.TestCase):
   new=yaml.safe_load(Path('.github/workflows/relaxation-production.yml').read_text())
   old=yaml.safe_load(Path('.github/workflows/music.yml').read_text())
   events=new.get('on',new.get(True));old_events=old.get('on',old.get(True))
-  self.assertEqual(events['schedule'],[{'cron':'30 15 * * *'}])
+  self.assertEqual(events['schedule'],[{'cron':'0 18 * * *'}])
   from datetime import datetime,timezone
   from zoneinfo import ZoneInfo
   minute,hour,*daily=events['schedule'][0]['cron'].split()
