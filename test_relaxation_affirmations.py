@@ -70,9 +70,27 @@ class AffirmationTests(unittest.TestCase):
    duck='[0:a]asplit=2[vkey][voice];[vkey]apad[key];[1:a][key]sidechaincompress=threshold=0.015:ratio=4:attack=80:release=900[bed];[bed][voice]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.89:level=false[mix]'
    subprocess.run(['ffmpeg','-v','error','-y','-i',str(root/'voice.wav'),'-i',str(root/'bed.wav'),'-filter_complex',duck,'-map','[mix]','-t','4','-ar','48000','-ac','2',str(root/'mixed.wav')],check=True,timeout=20)
    mixed,rate=sf.read(root/'mixed.wav');self.assertEqual(rate,48000);self.assertEqual(mixed.shape,(192000,2));self.assertTrue(np.isfinite(mixed).all())
+ @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'),'FFmpeg required')
+ def test_actual_audio_worker_finishes_narration_receipt(self):
+  import hashlib,soundfile as sf
+  from relaxation.production import audio_worker
+  with tempfile.TemporaryDirectory() as directory:
+   root=Path(directory);sr=24000;t=np.arange(sr*4)/sr
+   stereo=np.column_stack([.04*np.sin(2*np.pi*110*t)]*2)
+   for name in ['music-original.wav','rain-original.wav']:sf.write(root/name,stereo,sr)
+   voice=root/'affirmation-voice.wav';sf.write(voice,.1*np.sin(2*np.pi*250*t),sr)
+   (root/'plan.json').write_text(json.dumps(dict(seconds=6,affirmation_mode=a.MODE,nature_backend='field_recording')))
+   (root/'affirmation-voice-report.json').write_text(json.dumps(dict(sha256=hashlib.sha256(voice.read_bytes()).hexdigest(),utterances=[{}]*40)))
+   with patch('relaxation.preview.mixed_audio'):audio_worker(root)
+   receipt=json.loads((root/'affirmation-mix-report.json').read_text())
+   self.assertEqual(receipt['audio_sha256'],hashlib.sha256((root/'production-audio.m4a').read_bytes()).hexdigest())
+   self.assertTrue(receipt['ducked']);self.assertEqual(receipt['utterances'],40)
  def test_workflow_wires_voice_to_audio_and_uses_thirty_minutes(self):
   import yaml
   workflow=yaml.safe_load(Path('.github/workflows/relaxation-production.yml').read_text())
+  for name in ['audio','assemble']:
+   self.assertTrue(any('pip install -r requirements-relaxation-render.txt' in step.get('run','') for step in workflow['jobs'][name]['steps']))
+  self.assertIn('jsonschema',Path('requirements-relaxation-render.txt').read_text())
   self.assertIn('voice',workflow['jobs']['audio']['needs']);self.assertTrue(any('--seconds 1800' in s.get('run','') for s in workflow['jobs']['plan']['steps']))
   self.assertTrue(any(s.get('with',{}).get('name')=='long-voice' for s in workflow['jobs']['audio']['steps']))
  def test_thirty_minute_assembly_uses_correct_duration_frames_and_chapters(self):

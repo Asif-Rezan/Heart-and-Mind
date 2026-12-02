@@ -252,7 +252,7 @@ jobs:
         python-version: '3.12'
     - run: 'bash scripts/install-runner-packages.sh ffmpeg libsndfile1
 
-        pip install --no-cache-dir numpy Pillow scipy soundfile
+        pip install --no-cache-dir -r requirements-relaxation-render.txt
 
         '
     - uses: actions/download-artifact@v4
@@ -316,7 +316,7 @@ jobs:
         python-version: '3.12'
     - run: 'bash scripts/install-runner-packages.sh ffmpeg fonts-dejavu-core
 
-        pip install numpy Pillow
+        pip install -r requirements-relaxation-render.txt
 
         '
     - uses: actions/download-artifact@v4
@@ -355,7 +355,7 @@ jobs:
         python-version: '3.12'
     - run: 'bash scripts/install-runner-packages.sh ffmpeg libsndfile1
 
-        pip install numpy Pillow scipy soundfile
+        pip install -r requirements-relaxation-render.txt
 
         '
     - uses: actions/download-artifact@v4
@@ -402,7 +402,7 @@ jobs:
         python-version: '3.12'
     - run: 'bash scripts/install-runner-packages.sh ffmpeg fonts-dejavu-core
 
-        pip install numpy Pillow
+        pip install -r requirements-relaxation-render.txt
 
         '
     - uses: actions/download-artifact@v4

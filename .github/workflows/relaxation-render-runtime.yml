@@ -1,0 +1,31 @@
+name: Verify isolated relaxation render runtime
+'on':
+  push:
+    branches: [main]
+    paths:
+      - 'requirements-relaxation-render.txt'
+      - 'relaxation/**'
+      - 'asmr/plan.py'
+      - 'test_relaxation_affirmations.py'
+      - '.github/workflows/relaxation-production.yml'
+      - '.github/workflows/relaxation-render-runtime.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: bash scripts/install-runner-packages.sh ffmpeg libsndfile1
+      - run: pip install -r requirements-relaxation-render.txt
+      - name: Check render-only imports and actual spoken master encoding
+        run: |
+          python -c "from relaxation.production import audio_worker, assemble; from relaxation.affirmations import validate; from asmr.plan import atomic"
+          python -m unittest test_relaxation_affirmations.AffirmationTests.test_actual_audio_worker_finishes_narration_receipt

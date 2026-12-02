@@ -1,0 +1,7 @@
+# Shared lightweight runtime for rain, clip, audio and assembly workers.
+# Assembly imports affirmation validation; mix receipts import asmr.plan.atomic.
+numpy>=1.26,<3
+Pillow>=11,<13
+scipy>=1.14,<2
+soundfile>=0.13,<0.14
+jsonschema>=4.23,<5
