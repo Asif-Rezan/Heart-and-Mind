@@ -17,7 +17,7 @@ class MigrationTests(unittest.TestCase):
   from zoneinfo import ZoneInfo
   minute,hour,*daily=events['schedule'][0]['cron'].split()
   local=datetime(2026,12,1,int(hour),int(minute),tzinfo=timezone.utc).astimezone(ZoneInfo('Asia/Dhaka'))
-  self.assertEqual((local.hour,local.minute),(21,30))
+  self.assertEqual((local.hour,local.minute),(0,0))
   self.assertEqual(daily,['*','*','*'])
   self.assertNotIn('schedule',old_events)
   self.assertIn("github.event_name != 'workflow_dispatch' || inputs.publish",new['env']['ENGLISH_SONG_PUBLISH_ENABLED'])
