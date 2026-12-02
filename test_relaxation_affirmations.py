@@ -24,7 +24,7 @@ class AffirmationTests(unittest.TestCase):
   original=plan();original.pop('affirmation_mode');original.pop('affirmations')
   store=Mock();saved={};store.load.side_effect=lambda key,default:copy.deepcopy(saved.get(key,default));store.save.side_effect=lambda key,value:saved.update({key:copy.deepcopy(value)})
   def reply(values):return {'choices':[{'message':{'content':json.dumps(dict(title=plan()['youtube']['snippet']['title'],description='Warm female spoken voice with gentle piano and recorded rain for evening unwinding.',headline='LET TODAY GO',tags=plan()['youtube']['snippet']['tags'],chapter_titles=plan()['chapter_titles'],lines=values))}}]}
-  with tempfile.TemporaryDirectory() as directory,patch('relaxation.store.Store',return_value=store),patch('lyrics_cpu.request_story',side_effect=[reply(lines()[:20]),reply(lines()[20:])]) as ai:
+  with tempfile.TemporaryDirectory() as directory,patch('relaxation.store.Store',return_value=store),patch('lyrics_cpu.request_story',side_effect=[reply(lines()[:20]),{'choices':[{'message':{'content':json.dumps(dict(lines=lines()[20:]))}}]}]) as ai:
    result=a.add_plan(Path(directory),original)
    self.assertEqual(ai.call_count,2);self.assertEqual(result['idea'],'Evening piano and rain');self.assertEqual(len(result['affirmations']),40)
    self.assertIn('10:00',result['youtube']['snippet']['description']);self.assertEqual(result['thumbnail']['audio_label'],a.LABEL)
@@ -34,7 +34,7 @@ class AffirmationTests(unittest.TestCase):
   store=Mock();saved={};store.load.side_effect=lambda key,default:copy.deepcopy(saved.get(key,default));store.save.side_effect=lambda key,value:saved.update({key:copy.deepcopy(value)})
   def reply(values):
    p=plan();return {'choices':[{'message':{'content':json.dumps(dict(title=p['title'],description='Warm female spoken voice with piano and recorded rain.',headline='LET TODAY GO',tags=p['youtube']['snippet']['tags'],chapter_titles=p['chapter_titles'],lines=values))}}]}
-  responses=[reply(lines()[:19]+['Everything in my life is perfect today.']),reply(lines()[19:39]),reply(lines()[39:])]
+  responses=[reply(lines()[:19]+['Everything in my life is perfect today.'])]+[{'choices':[{'message':{'content':json.dumps(dict(lines=values))}}]} for values in [lines()[19:39],lines()[39:]]]
   with tempfile.TemporaryDirectory() as directory,patch('relaxation.store.Store',return_value=store),patch('lyrics_cpu.request_story',side_effect=responses) as ai:
    result=a.add_plan(Path(directory),original)
    self.assertEqual([r['text'] for r in result['affirmations']],lines());self.assertEqual(ai.call_count,3)
@@ -120,3 +120,14 @@ class AffirmationTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as directory,patch.dict(os.environ,{'RELAXATION_AFFIRMATIONS_ENABLED':'true'}),patch('relaxation.planning.generate',return_value=plan()) as generate,patch.object(a,'add_plan',return_value=plan()) as spoken:
    main(['plan','--out',directory,'--run-id','123'])
    self.assertEqual(generate.call_args.kwargs['seconds'],1800);spoken.assert_called_once()
+
+ def test_accepted_packaging_is_not_regenerated_for_final_sentence_repair(self):
+  original=plan();original.pop('affirmation_mode');original.pop('affirmations')
+  package=dict(title=plan()['title'],description='Warm female spoken voice with piano and recorded rain.',headline='A QUIETER EVENING',tags=plan()['youtube']['snippet']['tags'],chapter_titles=plan()['chapter_titles'])
+  saved={'relaxation/affirmation-drafts/123/script.json':dict(lines=lines()[:36],package=package),'relaxation/ideas.json':[dict(run_id='old',title='Old title',thumbnail='LET TODAY GO')]}
+  store=Mock();store.load.side_effect=lambda key,default:copy.deepcopy(saved.get(key,default))
+  with tempfile.TemporaryDirectory() as directory,patch('relaxation.store.Store',return_value=store),patch('lyrics_cpu.request_story',return_value={'choices':[{'message':{'content':json.dumps(dict(lines=lines()[36:]))}}]}) as ai:
+   result=a.add_plan(Path(directory),original)
+  self.assertEqual(result['thumbnail']['headline'],'A QUIETER EVENING')
+  self.assertEqual(len(result['affirmations']),40)
+  self.assertEqual(set(ai.call_args.args[1]['response_format']['json_schema']['schema']['properties']),{'lines'})

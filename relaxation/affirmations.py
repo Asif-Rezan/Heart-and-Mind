@@ -56,6 +56,9 @@ def add_plan(out,plan):
   count=min(20,40-len(lines))
   schema['properties']['lines'].update(minItems=count,maxItems=count)
   errors=[]
+  # Once packaging is accepted, later batches only need new sentences.
+  line_only=package is not None
+  request_schema=obj(lines=schema['properties']['lines']) if line_only else schema
   for attempt in range(3):
    prompt=('Write an original gentle EVENING AFFIRMATIONS package for a 30-minute video with warm natural female spoken voice, soft piano and real recorded rain. '
     'Same nature relaxation niche and this environment: '+plan['environment']+'. Theme: believable self-kindness, letting the day settle, small progress and patience. '
@@ -67,22 +70,27 @@ def add_plan(out,plan):
     'Headline can invite letting the day go but must be truthful and not a mystery question; renderer adds SPOKEN AFFIRMATIONS. '
     'Do not write timestamps, hashtags, sound credits or guaranteed outcomes. Avoid copying these previous episode titles: '+json.dumps([dict(title=x.get('title',''),headline=x.get('thumbnail','')) for x in recent])+
     '. Already accepted sentences (do not repeat): '+json.dumps(lines)+'. Corrections: '+'; '.join(errors))
+   if line_only:
+    prompt=('Write exactly '+str(count)+' new gentle first-person evening affirmations, 5-16 words each. '
+     'No commands, perfection, guarantees, cures or wealth claims. Same theme: '+plan['environment']+
+     '. Do not repeat these accepted sentences: '+json.dumps(lines)+'. Corrections: '+'; '.join(errors))
    try:
-    response=request_story('chat/completions',dict(messages=[dict(role='user',content=prompt)],response_format=dict(type='json_schema',json_schema=dict(schema=schema)),max_completion_tokens=3000,validation_attempts=2))
+    response=request_story('chat/completions',dict(messages=[dict(role='user',content=prompt)],response_format=dict(type='json_schema',json_schema=dict(schema=request_schema)),max_completion_tokens=1200 if line_only else 3000,validation_attempts=2))
     data=json.loads(response['choices'][0]['message']['content'])
     from jsonschema import validate as check
-    check(data,schema)
+    check(data,request_schema)
     accepted=[];rejected=[]
     for candidate in data['lines']:
      try:validate_lines([candidate],lines+accepted);accepted.append(candidate)
      except ValueError as error:rejected.append(dict(text=candidate,reason=str(error)))
-    if not all(re.search(r'\b'+w+r'\b',data['title'],re.I) for w in ['affirmations','piano','rain']):raise ValueError('Title needs affirmations, piano and rain')
-    if not re.search(r'\b(voice|spoken|female|narration)\b',data['description'][:350],re.I):raise ValueError('Description needs spoken voice disclosure')
-    if not 2<=len(data['headline'].split())<=4 or '?' in data['headline']:raise ValueError('Use 2-4 word truthful headline')
-    if any(clean(data['title'])==clean(old.get('title','')) or clean(data['headline'])==clean(old.get('thumbnail','')) for old in recent):raise ValueError('Title/headline repeats a previous episode; create new wording')
-    if len({clean(t) for t in data['chapter_titles']})!=3:raise ValueError('Distinct chapter titles required')
-    if len(set(t.lower() for t in data['tags']))!=len(data['tags']) or len(','.join(data['tags']))>450:raise ValueError('Invalid tag budget')
-    if not re.search(r'\b(SOOTHING|CALM|PEACEFUL|SERENE|TRANQUIL|DREAMY)\b',data['title']):raise ValueError('Title needs one uppercase mood word')
+    if not line_only:
+     if not all(re.search(r'\b'+w+r'\b',data['title'],re.I) for w in ['affirmations','piano','rain']):raise ValueError('Title needs affirmations, piano and rain')
+     if not re.search(r'\b(voice|spoken|female|narration)\b',data['description'][:350],re.I):raise ValueError('Description needs spoken voice disclosure')
+     if not 2<=len(data['headline'].split())<=4 or '?' in data['headline']:raise ValueError('Use 2-4 word truthful headline')
+     if any(clean(data['title'])==clean(old.get('title','')) or clean(data['headline'])==clean(old.get('thumbnail','')) for old in recent):raise ValueError('Title/headline repeats a previous episode; create new wording')
+     if len({clean(t) for t in data['chapter_titles']})!=3:raise ValueError('Distinct chapter titles required')
+     if len(set(t.lower() for t in data['tags']))!=len(data['tags']) or len(','.join(data['tags']))>450:raise ValueError('Invalid tag budget')
+     if not re.search(r'\b(SOOTHING|CALM|PEACEFUL|SERENE|TRANQUIL|DREAMY)\b',data['title']):raise ValueError('Title needs one uppercase mood word')
     if not accepted:raise ValueError('No valid new sentences: '+'; '.join(x['reason'] for x in rejected))
     if rejected:
      atomic(out/'affirmation-planning-diagnostics.json',dict(accepted=len(lines)+len(accepted),rejected=rejected,round=rounds))
