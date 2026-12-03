@@ -32,3 +32,27 @@ class ValidationRecoveryTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as tmp,patch('relaxation.store.Store') as store,patch('lyrics_cpu.request_story') as ai:
    store.return_value.load.side_effect=[[old],None];ai.return_value={'choices':[{'message':{'content':json.dumps(data)}}]}
    with self.assertRaisesRegex(ValueError,'Repeated episode concept'):generate(Path(tmp),'123',seed)
+
+class NovelConceptRecoveryTests(unittest.TestCase):
+ def reply(self,value):return {'choices':[{'message':{'content':json.dumps(value)}}]}
+ def test_same_niche_and_environment_can_have_different_visual_subjects(self):
+  data=package();old=copy.deepcopy(data)
+  old.update(idea='Gentle soft relaxing piano music with recorded rain beside giant kapok roots',environment='Rainforest',title='SOOTHING Piano and Rain at Giant Roots')
+  data.update(idea='Gentle soft relaxing piano music with recorded rain beside orchid covered rock terraces',environment='Rainforest',title='SOOTHING Piano and Rain at Orchid Terraces',concept_id='orchid-rock-terraces')
+  validate(data,[old])
+ def test_duplicate_repairs_small_concept_then_locks_the_next_package(self):
+  old=package();concept=dict(idea='Rain wet orchids over stepped mossy boulders',concept_id='orchid-rock-terraces',environment='Rainforest orchid terraces')
+  repaired=dict(copy.deepcopy(old),**concept);repaired['title']='SOOTHING Orchid Terrace Piano and Rain'
+  with tempfile.TemporaryDirectory() as tmp,patch('relaxation.store.Store') as store,patch('lyrics_cpu.request_story',side_effect=[self.reply(old),self.reply(concept),self.reply(repaired)]) as ai:
+   store.return_value.load.side_effect=[[old],None]
+   result=generate(Path(tmp),'123',seed)
+   self.assertEqual(result['concept_id'],concept['concept_id']);self.assertEqual(ai.call_count,3)
+   self.assertEqual(ai.call_args_list[1].args[1]['max_completion_tokens'],500)
+   for key,value in concept.items():
+    self.assertEqual(ai.call_args_list[2].args[1]['response_format']['json_schema']['schema']['properties'][key]['enum'],[value])
+   self.assertEqual(json.loads((Path(tmp)/'concept-recovery.json').read_text()),concept)
+ def test_repeated_concept_repair_stops_without_accepting_duplicate(self):
+  from relaxation.planning import fresh_concept
+  old=package();concept={key:old[key] for key in ('idea','concept_id','environment')}
+  with self.assertRaisesRegex(ValueError,'repeated a prior'):
+   fresh_concept(lambda *args:self.reply(concept),[old],123,'South Asian monsoon forest')

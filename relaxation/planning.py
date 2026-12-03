@@ -25,6 +25,28 @@ def schema_for(seconds=60,image_count=6):
   schema['required'].append('chapter_titles')
  return schema
 
+def subject_similarity(left,right):
+ # Repeated niche keywords alone do not make a new location a duplicate.
+ common=set('a an the and with of for in on by gentle soft relaxing relaxation calm peaceful soothing piano music rain sounds nature ambience ambient felt pads warm original recorded steady'.split())
+ a=set(normalize(left).split())-common;b=set(normalize(right).split())-common
+ return len(a&b)/len(a|b) if a|b else 1.0
+
+def fresh_concept(request,history,seed,habitat):
+ """Repair a repeated visual concept with a small, independently validated AI brief."""
+ schema=obj(idea=text(260),concept_id=text(90),environment=text(150))
+ response=request('chat/completions',dict(messages=[dict(role='user',content=
+  'Create ONLY a fresh nature relaxation visual concept, not metadata or scene lists. Same gentle piano and recorded rain niche. '
+  'Stay geographically consistent with this wildlife habitat: '+habitat+'. '
+  'Choose a physically different location and focal subject: canopy overlook, mossy rock terraces, forest-edge flower garden, giant root clearing, secluded reflecting pool or fern ravine. '
+  'These are possibilities, not fixed episode content. Do not merely rename a previous location. Describe distinctive visible subjects, not generic piano/rain wording. '
+  'Return idea, unique meaningful concept_id and environment. Avoid previous concepts: '+json.dumps(history[-30:]))],
+  response_format=dict(type='json_schema',json_schema=dict(schema=schema)),seed=seed,max_completion_tokens=500,validation_attempts=2))
+ value=json.loads(response['choices'][0]['message']['content']);check(value,schema)
+ for old in history:
+  if normalize(value['concept_id'])==normalize(old['concept_id']) or subject_similarity(value['idea'],old['idea'])>.85:
+   raise ValueError('Concept-only retry repeated a prior episode')
+ return value
+
 def validate(data,history,seconds=60,image_count=6):
  check(data,schema_for(seconds,image_count))
  if not data['title'].strip():raise ValueError('A readable search-specific title is required')
@@ -36,8 +58,8 @@ def validate(data,history,seconds=60,image_count=6):
   same_environment=not old.get('environment') or SequenceMatcher(None,normalize(old['environment']),normalize(data['environment'])).ratio()>.85
   same_title=normalize(old['title'])==normalize(data['title'])
   same_idea=normalize(old['idea'])==normalize(data['idea'])
-  if same_title or (same_environment and SequenceMatcher(None,normalize(old['title']),normalize(data['title'])).ratio()>.85):raise ValueError('Title too close to a previous episode')
-  if same_idea or (same_environment and SequenceMatcher(None,normalize(old['idea']),normalize(data['idea'])).ratio()>.85):raise ValueError('Idea too close to a previous episode')
+  if same_title or (same_environment and subject_similarity(old['title'],data['title'])>.85):raise ValueError('Title too close to a previous episode')
+  if same_idea or (same_environment and subject_similarity(old['idea'],data['idea'])>.85):raise ValueError('Idea too close to a previous episode')
  return data
 
 def generate(out,run,seed_fn,seconds=60,image_count=6):
@@ -96,9 +118,16 @@ def generate(out,run,seed_fn,seconds=60,image_count=6):
   schema=schema_for(seconds,planning_count)
   errors=[];diagnostics=[]
   out.mkdir(parents=True,exist_ok=True)
+  novelty_repair=False
   for attempt in range(3):
-   response=request_story('chat/completions',dict(messages=[dict(role='user',content=prompt+' Corrections from rejected attempts: '+'; '.join(errors))],response_format=dict(type='json_schema',json_schema=dict(schema=schema)),seed=seed_fn(run,500+attempt),max_completion_tokens=2500 if seconds==60 else 6000,validation_attempts=2))
    try:
+    if novelty_repair:
+     concept=fresh_concept(request_story,history,seed_fn(run,1700+attempt),wildlife_region[1])
+     for field,value in concept.items():schema['properties'][field]['enum']=[value]
+     prompt+=' REQUIRED new visual brief for every scene: '+json.dumps(concept)
+     (out/'concept-recovery.json').write_text(json.dumps(concept,indent=2))
+     novelty_repair=False
+    response=request_story('chat/completions',dict(messages=[dict(role='user',content=prompt+' Corrections from rejected attempts: '+'; '.join(errors))],response_format=dict(type='json_schema',json_schema=dict(schema=schema)),seed=seed_fn(run,500+attempt),max_completion_tokens=2500 if seconds==60 else 6000,validation_attempts=2))
     data=json.loads(response['choices'][0]['message']['content'])
     check(data,schema)
     # Normalize safe formatting defects, preserving AI-authored subject matter.
@@ -126,6 +155,7 @@ def generate(out,run,seed_fn,seconds=60,image_count=6):
     elif isinstance(error,json.JSONDecodeError):reason='AI response was not valid JSON'
     elif isinstance(error,(KeyError,TypeError)):reason='AI package structure was incomplete'
     else:reason=str(error)[:300]
+    novelty_repair=novelty_repair or any(word in reason.lower() for word in ['previous episode','repeated episode','repeated a prior episode'])
     errors.append(reason)
     diagnostics.append(dict(attempt=attempt+1,accepted=False,reason=reason))
     (out/'planning-diagnostics.json').write_text(json.dumps(diagnostics,indent=2))
