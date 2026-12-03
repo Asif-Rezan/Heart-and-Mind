@@ -151,3 +151,34 @@ class HookTimingTests(unittest.TestCase):
  def test_hook_script_is_fresh_and_believable(self):
   a.validate_hook(HOOK)
   with self.assertRaises(ValueError):a.validate_hook('Very short hook.')
+
+class RepeatedBatchRecoveryTests(unittest.TestCase):
+ def saved_context(self):
+  p=plan();package=dict(title=p['title'],description='Warm female spoken voice with piano and recorded rain.',headline='A QUIETER EVENING',tags=p['youtube']['snippet']['tags'],chapter_titles=p['chapter_titles'],hook=HOOK,thumbnail_visual=VISUAL)
+  saved={'relaxation/affirmation-drafts/123/script-v2.json':dict(lines=lines()[:130],package=package)}
+  store=Mock();store.load.side_effect=lambda key,default:copy.deepcopy(saved.get(key,default));store.save.side_effect=lambda key,value:saved.update({key:copy.deepcopy(value)})
+  p.pop('affirmation_mode');p.pop('affirmations')
+  return p,store,saved
+ def test_duplicate_batch_gets_smaller_fresh_seed_request_and_keeps_130_lines(self):
+  original,store,saved=self.saved_context();requests=[];cursor=130
+  def request(endpoint,payload):
+   nonlocal cursor
+   requests.append(copy.deepcopy(payload));count=payload['response_format']['json_schema']['schema']['properties']['lines']['minItems']
+   values=lines()[:count] if len(requests)==1 else lines()[cursor:cursor+count]
+   if len(requests)>1:cursor+=count
+   return {'choices':[{'message':{'content':json.dumps(dict(lines=values))}}]}
+  with tempfile.TemporaryDirectory() as directory,patch('relaxation.store.Store',return_value=store),patch('lyrics_cpu.request_story',side_effect=request):
+   result=a.add_plan(Path(directory),original)
+  self.assertEqual([r['text'] for r in result['affirmations']],lines())
+  self.assertEqual(requests[1]['response_format']['json_schema']['schema']['properties']['lines']['minItems'],5)
+  self.assertEqual(len({r['seed'] for r in requests}),len(requests))
+  self.assertNotEqual(requests[0]['messages'][0]['content'],requests[1]['messages'][0]['content'])
+ def test_persistent_repetition_is_bounded_and_never_publishes_duplicates(self):
+  original,store,saved=self.saved_context()
+  def request(endpoint,payload):
+   count=payload['response_format']['json_schema']['schema']['properties']['lines']['minItems']
+   return {'choices':[{'message':{'content':json.dumps(dict(lines=lines()[:count]))}}]}
+  with tempfile.TemporaryDirectory() as directory,patch('relaxation.store.Store',return_value=store),patch('lyrics_cpu.request_story',side_effect=request) as model:
+   with self.assertRaisesRegex(ValueError,'accepted sentences retained'):a.add_plan(Path(directory),original)
+  self.assertEqual(model.call_count,12)
+  self.assertEqual(len(saved['relaxation/affirmation-drafts/123/script-v2.json']['lines']),130)

@@ -66,10 +66,11 @@ def add_plan(out,plan):
  package=saved.get('package')
  history=store.load('relaxation/ideas.json',[])
  recent=[row for row in history[-20:] if row.get('run_id')!=run]
- rounds=0
+ rounds=0;stalls=0
+ facets=['setting aside one unfinished task','noticing a small useful effort','allowing rest without earning it','handling an awkward conversation kindly','making room for mixed feelings','separating one mistake from personal worth','taking a manageable next step','choosing a reasonable boundary','asking for support without shame','accepting uncertainty about tomorrow','appreciating ordinary comforts','letting comparison loosen','valuing quiet personal progress','allowing plans to change','practicing patient self talk','trusting a considered choice','recovering after distraction','letting a busy mind settle','respecting personal energy limits','starting again without self blame']
  while len(lines)<COUNT:
   rounds+=1
-  if rounds>20:raise ValueError(f'Affirmation repair exhausted; {len(lines)}/{COUNT} valid sentences retained')
+  if rounds>48:raise ValueError(f'Affirmation repair exhausted; {len(lines)}/{COUNT} valid sentences retained')
   count=min(20,COUNT-len(lines))
   schema['properties']['lines'].update(minItems=count,maxItems=count)
   errors=[]
@@ -77,6 +78,10 @@ def add_plan(out,plan):
   line_only=package is not None
   request_schema=obj(lines=schema['properties']['lines']) if line_only else schema
   for attempt in range(3):
+   if line_only and attempt:
+    count=min(5,COUNT-len(lines));request_schema['properties']['lines'].update(minItems=count,maxItems=count)
+   focus=facets[(rounds-1+attempt*7)%len(facets)]
+   creative_seed=int(hashlib.sha256(f'{run}:{len(lines)}:{rounds}:{attempt}'.encode()).hexdigest()[:8],16)%(2**31-3)
    prompt=('Write an original gentle EVENING AFFIRMATIONS package for a 30-minute video with deep warm intimate adult female spoken voice, soft piano and real recorded rain. '
     'Same nature relaxation niche and this environment: '+plan['environment']+'. Theme: believable self-kindness, letting the day settle, small progress and patience. '
     f'Return exactly {count} NEW unique first-person sentences, each 5-12 words, gentle and credible. No commands to breathe/close eyes, no guarantees, medical cures, perfection, wealth or manifestation. '
@@ -92,9 +97,10 @@ def add_plan(out,plan):
    if line_only:
     prompt=('Write exactly '+str(count)+' new gentle first-person evening affirmations, 5-12 words each. '
      'No commands, perfection, guarantees, cures or wealth claims. Same theme: '+plan['environment']+
-     '. Do not repeat these accepted sentences: '+json.dumps(lines)+'. Corrections: '+'; '.join(errors))
+     '. This batch must explore '+focus+'. Use a different concrete personal observation in every sentence; vary openings rather than repeating I can let or I am allowed. '
+     'Avoid these recent accepted sentences: '+json.dumps(lines[-12:])+'. Corrections: '+'; '.join(errors))
    try:
-    response=request_story('chat/completions',dict(messages=[dict(role='user',content=prompt)],response_format=dict(type='json_schema',json_schema=dict(schema=request_schema)),max_completion_tokens=1200 if line_only else 3000,validation_attempts=2))
+    response=request_story('chat/completions',dict(messages=[dict(role='user',content=prompt)],response_format=dict(type='json_schema',json_schema=dict(schema=request_schema)),max_completion_tokens=1200 if line_only else 3000,validation_attempts=2,seed=creative_seed,temperature=.85))
     data=json.loads(response['choices'][0]['message']['content'])
     from jsonschema import validate as check
     check(data,request_schema)
@@ -119,7 +125,12 @@ def add_plan(out,plan):
     break
    except (ValueError,KeyError,TypeError,ValidationError) as error:
     errors.append(str(error)[:180]);atomic(out/'affirmation-planning-diagnostics.json',dict(accepted=len(lines),attempt=attempt+1,reasons=errors))
-  else:raise ValueError('Affirmation generation failed: '+'; '.join(errors)+'; accepted sentences retained')
+  else:
+   stalls+=1
+   if not line_only or stalls>=4:raise ValueError('Affirmation generation failed: '+'; '.join(errors)+'; accepted sentences retained')
+   print(json.dumps(dict(stage='affirmation_topic_retry',accepted=len(lines),next_focus=facets[rounds%len(facets)],stalled_batches=stalls)),flush=True)
+   continue
+  stalls=0
   package=package or data;lines.extend(accepted);store.save(key,dict(lines=lines,package=package));print(json.dumps(dict(stage='affirmation_script',accepted=len(lines))),flush=True)
  plan.update(affirmation_mode=MODE,hook=dict(start=0,seconds=HOOK_SECONDS,text=package['hook']),affirmations=[dict(start=HOOK_SECONDS+i*INTERVAL,text=line) for i,line in enumerate(lines)],voice=dict(model=REPO,revision=REVISION,voice=VOICE,speed=SPEED,pitch_semitones=PITCH,gender='female',style='deep warm intimate reassuring'))
  title=package['title']
