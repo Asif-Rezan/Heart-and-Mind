@@ -5,18 +5,33 @@ from jsonschema import ValidationError
 import numpy as np
 from asmr.plan import atomic
 
-MODE='gentle-evening-affirmations-v1'
+LEGACY_MODE='gentle-evening-affirmations-v1'
+MODE='gentle-evening-affirmations-v2'
+HOOK_SECONDS=30
+INTERVAL=10
+COUNT=(1800-HOOK_SECONDS)//INTERVAL
+SPEED=.90
+PITCH=-1.0
+MIX_FILTER='[0:a]apad[voice];[1:a][voice]amix=inputs=2:duration=first:normalize=0[mix]'
+
+def narration_count(plan):return len(plan.get('affirmations',[]))+(1 if plan.get('hook') else 0)
+def expected_starts():return list(range(HOOK_SECONDS,1800,INTERVAL))
+def validate_hook(value):
+ if not isinstance(value,str) or not 50<=len(value.split())<=75:raise ValueError('Opening hook must be 50-75 words for around thirty seconds')
+ if re.search(r'\b(guaranteed|cure|subliminal|millionaire|manifest|perfect life)\b',value,re.I):raise ValueError('Hook must be credible without miracle promises')
+ return value
+
 LABEL='SPOKEN AFFIRMATIONS'
 REPO='hexgrad/Kokoro-82M'
 REVISION='f3ff3571791e39611d31c381e3a41a3af07b4987'
-VOICE='af_heart'
+VOICE='af_bella'
 RATE=24000
 
 def clean(text):return ' '.join(re.findall(r'[a-z]+',text.lower()))
-def validate_lines(lines,previous=()):
+def validate_lines(lines,previous=(),max_words=12):
  seen={clean(x) for x in previous}
  for line in lines:
-  if not isinstance(line,str) or not 5<=len(line.split())<=16 or len(line)>150:raise ValueError('Affirmations must be brief 5-16 word sentences')
+  if not isinstance(line,str) or not 5<=len(line.split())<=max_words or len(line)>150:raise ValueError('Affirmations must be brief 5-12 word sentences')
   if clean(line) in seen:raise ValueError('Duplicate affirmation sentence')
   if re.search(r'\b(perfect|guaranteed|cure|cures|wealth|millionaire|manifest|subliminal|always happy|never fail)\b',line,re.I):raise ValueError('Use believable gentle wording without absolute or miracle promises')
   if not re.search(r'\b(I|my|me)\b',line,re.I):raise ValueError('Use first-person affirmations, not instructions')
@@ -24,10 +39,12 @@ def validate_lines(lines,previous=()):
  return lines
 
 def validate(plan):
- if plan.get('affirmation_mode')!=MODE or plan.get('seconds')!=1800:raise ValueError('Expected thirty-minute spoken affirmation episode')
+ if plan.get('affirmation_mode') not in (MODE,LEGACY_MODE) or plan.get('seconds')!=1800:raise ValueError('Expected thirty-minute spoken affirmation episode')
  rows=plan['affirmations']
- if len(rows)!=40 or [r['start'] for r in rows]!=[4+i*45 for i in range(40)]:raise ValueError('Affirmations must span the full thirty-minute timeline')
- validate_lines([r['text'] for r in rows])
+ starts=expected_starts() if plan['affirmation_mode']==MODE else [4+i*45 for i in range(40)]
+ if [r['start'] for r in rows]!=starts:raise ValueError('Affirmations must follow the complete episode timing without gaps or overlap')
+ if plan['affirmation_mode']==MODE:validate_hook(plan.get('hook',{}).get('text'))
+ validate_lines([r['text'] for r in rows],max_words=12 if plan['affirmation_mode']==MODE else 16)
  meta=plan['youtube']['snippet']
  if not re.search(r'\baffirmations?\b',meta['title'],re.I) or not re.search(r'\bpiano\b',meta['title'],re.I) or not re.search(r'\brain\b',meta['title'],re.I):raise ValueError('Title must accurately disclose affirmations, piano and rain')
  if not re.search(r'\b(voice|spoken|female|narration)\b',meta['description'][:350],re.I):raise ValueError('Description opening must disclose spoken voice')
@@ -42,36 +59,38 @@ def add_plan(out,plan):
  from .planning import obj,text
  if plan.get('affirmation_mode')==MODE:return validate(plan)
  if plan.get('seconds')!=1800:raise ValueError('Affirmations require thirty-minute generation')
- out=Path(out);store=Store();run=plan['run_id'];key=f'relaxation/affirmation-drafts/{run}/script.json'
+ out=Path(out);store=Store();run=plan['run_id'];key=f'relaxation/affirmation-drafts/{run}/script-v2.json'
  saved=store.load(key,{})
  lines=saved.get('lines',[]);validate_lines(lines)
- schema=obj(title=text(95),description=text(1400),headline=text(28),tags=dict(type='array',minItems=8,maxItems=15,items=text(45)),chapter_titles=dict(type='array',minItems=3,maxItems=3,items=text(50)),lines=dict(type='array',minItems=20,maxItems=20,items=text(150)))
+ schema=obj(hook=text(600),thumbnail_visual=text(420),title=text(95),description=text(1400),headline=text(28),tags=dict(type='array',minItems=8,maxItems=15,items=text(45)),chapter_titles=dict(type='array',minItems=3,maxItems=3,items=text(50)),lines=dict(type='array',minItems=20,maxItems=20,items=text(150)))
  package=saved.get('package')
  history=store.load('relaxation/ideas.json',[])
  recent=[row for row in history[-20:] if row.get('run_id')!=run]
  rounds=0
- while len(lines)<40:
+ while len(lines)<COUNT:
   rounds+=1
-  if rounds>8:raise ValueError(f'Affirmation repair exhausted; {len(lines)}/40 valid sentences retained')
-  count=min(20,40-len(lines))
+  if rounds>20:raise ValueError(f'Affirmation repair exhausted; {len(lines)}/{COUNT} valid sentences retained')
+  count=min(20,COUNT-len(lines))
   schema['properties']['lines'].update(minItems=count,maxItems=count)
   errors=[]
   # Once packaging is accepted, later batches only need new sentences.
   line_only=package is not None
   request_schema=obj(lines=schema['properties']['lines']) if line_only else schema
   for attempt in range(3):
-   prompt=('Write an original gentle EVENING AFFIRMATIONS package for a 30-minute video with warm natural female spoken voice, soft piano and real recorded rain. '
+   prompt=('Write an original gentle EVENING AFFIRMATIONS package for a 30-minute video with deep warm intimate adult female spoken voice, soft piano and real recorded rain. '
     'Same nature relaxation niche and this environment: '+plan['environment']+'. Theme: believable self-kindness, letting the day settle, small progress and patience. '
-    f'Return exactly {count} NEW unique first-person sentences, each 5-16 words, gentle and credible. No commands to breathe/close eyes, no guarantees, medical cures, perfection, wealth or manifestation. '
-    'A short sentence is followed by 30+ seconds of music/rain; never repeat a sentence. '
+    f'Return exactly {count} NEW unique first-person sentences, each 5-12 words, gentle and credible. No commands to breathe/close eyes, no guarantees, medical cures, perfection, wealth or manifestation. '
+    'An affirmation starts every TEN seconds after a thirty-second opening hook; keep sentences brief enough for a natural pause and never repeat one. '
     'Also write SEO title clearly naming affirmations, piano and rain, with one uppercase mood word (SOOTHING, CALM, PEACEFUL, SERENE, TRANQUIL or DREAMY); '
     'description opening explicitly says warm female spoken voice, piano and recorded rain; title/description fit evening unwinding, not all possible use cases. '
     '8-15 relevant unique SEO tags, 3 different chapter titles at 00:00, 10:00 and 20:00, and an original CTR-minded 2-4 word thumbnail headline. '
-    'Headline can invite letting the day go but must be truthful and not a mystery question; renderer adds SPOKEN AFFIRMATIONS. '
+    'Headline must express the specific emotional benefit of this episode and match its title and affirmation theme, not scenery/travel. Renderer adds SPOKEN AFFIRMATIONS. '
+    'Write hook: 50-75 words, about thirty seconds, empathetic recognition of an everyday feeling, one believable reason to stay, and a gentle invitation into this particular session. No pressure, promises of transformation, or subscribe request. '
+    'Write thumbnail_visual: an original photorealistic editorial close-up of a calm adult woman, modest clothing, warm intimate side light, relaxed expression matching this episode emotion, soft rainy nature bokeh, subject on right and uncluttered dark left for text. Different appearance and composition each episode. No text in generated art. '
     'Do not write timestamps, hashtags, sound credits or guaranteed outcomes. Avoid copying these previous episode titles: '+json.dumps([dict(title=x.get('title',''),headline=x.get('thumbnail','')) for x in recent])+
     '. Already accepted sentences (do not repeat): '+json.dumps(lines)+'. Corrections: '+'; '.join(errors))
    if line_only:
-    prompt=('Write exactly '+str(count)+' new gentle first-person evening affirmations, 5-16 words each. '
+    prompt=('Write exactly '+str(count)+' new gentle first-person evening affirmations, 5-12 words each. '
      'No commands, perfection, guarantees, cures or wealth claims. Same theme: '+plan['environment']+
      '. Do not repeat these accepted sentences: '+json.dumps(lines)+'. Corrections: '+'; '.join(errors))
    try:
@@ -84,6 +103,8 @@ def add_plan(out,plan):
      try:validate_lines([candidate],lines+accepted);accepted.append(candidate)
      except ValueError as error:rejected.append(dict(text=candidate,reason=str(error)))
     if not line_only:
+     validate_hook(data['hook'])
+     if len(data['thumbnail_visual'].split())<15:raise ValueError('Relevant emotional thumbnail scene required')
      if not all(re.search(r'\b'+w+r'\b',data['title'],re.I) for w in ['affirmations','piano','rain']):raise ValueError('Title needs affirmations, piano and rain')
      if not re.search(r'\b(voice|spoken|female|narration)\b',data['description'][:350],re.I):raise ValueError('Description needs spoken voice disclosure')
      if not 2<=len(data['headline'].split())<=4 or '?' in data['headline']:raise ValueError('Use 2-4 word truthful headline')
@@ -100,15 +121,15 @@ def add_plan(out,plan):
     errors.append(str(error)[:180]);atomic(out/'affirmation-planning-diagnostics.json',dict(accepted=len(lines),attempt=attempt+1,reasons=errors))
   else:raise ValueError('Affirmation generation failed: '+'; '.join(errors)+'; accepted sentences retained')
   package=package or data;lines.extend(accepted);store.save(key,dict(lines=lines,package=package));print(json.dumps(dict(stage='affirmation_script',accepted=len(lines))),flush=True)
- plan.update(affirmation_mode=MODE,affirmations=[dict(start=4+i*45,text=line) for i,line in enumerate(lines)],voice=dict(model=REPO,revision=REVISION,voice=VOICE,speed=.9,gender='female'))
+ plan.update(affirmation_mode=MODE,hook=dict(start=0,seconds=HOOK_SECONDS,text=package['hook']),affirmations=[dict(start=HOOK_SECONDS+i*INTERVAL,text=line) for i,line in enumerate(lines)],voice=dict(model=REPO,revision=REVISION,voice=VOICE,speed=SPEED,pitch_semitones=PITCH,gender='female',style='deep warm intimate reassuring'))
  title=package['title']
  if not re.search(r'\b(SOOTHING|CALM|PEACEFUL|SERENE|TRANQUIL|DREAMY)\b',title):title='SOOTHING '+title
  if len(title)>95:raise ValueError('Affirmation title exceeds budget')
- plan['title']=title;plan['thumbnail'].update(headline=package['headline'].upper(),audio_label=LABEL)
+ plan['title']=title;plan['thumbnail'].update(headline=package['headline'].upper(),audio_label=LABEL,visual_prompt=package['thumbnail_visual'],source='thumbnail-source.png')
  plan['chapter_titles']=package['chapter_titles']
  from .production import chapter_text
  plan['chapters']=chapter_text(plan['chapter_titles'],1800)
- plan['description']=package['description']+'\n\nChapters\n'+plan['chapters']+'\n\n#positiveaffirmations #eveningaffirmations #pianomusic #rainsounds\n\n'+plan['sound_credit']
+ plan['description']=package['description']+' A short opening welcome is followed by a fresh affirmation every ten seconds, with a deep warm female voice over continuous piano and rain.'+'\n\nChapters\n'+plan['chapters']+'\n\n#positiveaffirmations #eveningaffirmations #pianomusic #rainsounds\n\n'+plan['sound_credit']
  plan['tags']=package['tags'];plan['youtube']['snippet'].update(title=title,description=plan['description'],tags=plan['tags'])
  validate(plan);atomic(out/'plan.json',plan);atomic(out/'metadata.json',plan['youtube'])
  store.save(f'relaxation/production-drafts/{run}/plan.json',plan)
@@ -133,10 +154,26 @@ def voice_engine():
  model=KModel(repo_id=REPO,config=str(folder/'config.json'),model=str(folder/'kokoro-v1_0.pth')).to('cpu').eval()
  pipeline=KPipeline(lang_code='a',repo_id=REPO,model=model,device='cpu')
  def speak(text):
-  with torch.inference_mode():chunks=[r.audio.detach().cpu().numpy() for r in pipeline(text,voice=str(folder/f'voices/{VOICE}.pt'),speed=.9)]
+  with torch.inference_mode():chunks=[r.audio.detach().cpu().numpy() for r in pipeline(text,voice=str(folder/f'voices/{VOICE}.pt'),speed=SPEED)]
   if not chunks:raise ValueError('Voice model returned empty speech')
-  return np.concatenate(chunks).astype('float32')
+  audio=np.concatenate(chunks).astype('float32')
+  # Gentle pitch shift with tempo compensation; avoid a noticeably slowed voice.
+  import subprocess
+  factor=2**(PITCH/12)
+  result=subprocess.run(['ffmpeg','-v','error','-f','f32le','-ar',str(RATE),'-ac','1','-i','pipe:0','-af',f'asetrate={RATE*factor:.4f},aresample={RATE},atempo={1/factor:.6f}','-f','f32le','pipe:1'],input=audio.tobytes(),capture_output=True,check=True,timeout=90)
+  return np.frombuffer(result.stdout,dtype='float32').copy()
  return speak
+
+def fit_speech(audio,kind):
+ import subprocess
+ duration=len(audio)/RATE
+ target=27 if kind=='hook' else 8.0
+ if kind=='hook' or duration>8.5:
+  tempo=duration/target
+  if not .70<=tempo<=1.30:raise ValueError('Speech cannot fit its slot naturally; shorten or regenerate script')
+  result=subprocess.run(['ffmpeg','-v','error','-f','f32le','-ar',str(RATE),'-ac','1','-i','pipe:0','-af',f'atempo={tempo:.6f}','-f','f32le','pipe:1'],input=audio.tobytes(),capture_output=True,check=True,timeout=90)
+  audio=np.frombuffer(result.stdout,dtype='float32').copy()
+ return audio
 
 def render_voice(out,speak=None):
  import soundfile as sf
@@ -144,28 +181,32 @@ def render_voice(out,speak=None):
  target=out/'affirmation-voice.wav';partial=out/'affirmation-voice.partial.wav';receipts=[]
  # Stream sparse narration to disk; never allocate a whole long video in RAM.
  with sf.SoundFile(partial,'w',samplerate=RATE,channels=1,subtype='PCM_16') as writer:
-  for i,row in enumerate(plan['affirmations']):
-   cache=out/f'affirmation-{i:03d}.wav';identity=hashlib.sha256((row['text']+REVISION+VOICE+'0.9').encode()).hexdigest();receipt=cache.with_suffix('.json')
+  rows=([dict(start=0,text=plan['hook']['text'],kind='hook')]+[dict(row,kind='affirmation') for row in plan['affirmations']]) if plan.get('hook') else plan['affirmations']
+  for i,row in enumerate(rows):
+   max_seconds=29 if row.get('kind')=='hook' else (8.5 if plan['affirmation_mode']==MODE else 15)
+   cache=out/f'affirmation-{i:03d}.wav';identity=hashlib.sha256((row['text']+REVISION+VOICE+str(SPEED)+str(PITCH)+'mix-v2').encode()).hexdigest();receipt=cache.with_suffix('.json')
    if cache.exists() and receipt.exists() and json.loads(receipt.read_text()).get('identity')==identity:
     audio,sr=sf.read(cache,dtype='float32')
     if sr!=RATE or audio.ndim!=1:raise ValueError('Cached speech format mismatch')
    else:
     audio=np.asarray(speak(row['text']),dtype='float32').reshape(-1)
-    if not RATE*.5<=len(audio)<=RATE*15 or not np.isfinite(audio).all() or np.sqrt(np.mean(audio**2))<1e-5:raise ValueError('Invalid/silent or excessively long affirmation voice')
-    gain=min(4,.1/max(float(np.sqrt(np.mean(audio**2))),1e-6));audio=audio*gain
+    if len(audio)<RATE*.5 or not np.isfinite(audio).all():raise ValueError('Invalid voice output')
+    if plan['affirmation_mode']==MODE:audio=fit_speech(audio,row.get('kind','affirmation'))
+    if not RATE*.5<=len(audio)<=RATE*max_seconds or not np.isfinite(audio).all() or np.sqrt(np.mean(audio**2))<1e-5:raise ValueError('Invalid/silent or excessively long affirmation voice')
+    gain=min(8,.18/max(float(np.sqrt(np.mean(audio**2))),1e-6));audio=audio*gain
     peak=float(np.max(np.abs(audio)))
-    if peak>.85:audio*=.85/peak
+    if peak>.8:audio*=.8/peak
     n=min(240,len(audio)//4);audio[:n]*=np.linspace(0,1,n);audio[-n:]*=np.linspace(1,0,n)
     sf.write(cache,audio,RATE,subtype='PCM_16');atomic(receipt,dict(identity=identity))
-   if not RATE*.5<=len(audio)<=RATE*15 or not np.isfinite(audio).all() or np.sqrt(np.mean(audio**2))<1e-5:raise ValueError('Invalid cached affirmation speech')
+   if not RATE*.5<=len(audio)<=RATE*max_seconds or not np.isfinite(audio).all() or np.sqrt(np.mean(audio**2))<1e-5:raise ValueError('Invalid cached affirmation speech')
    start=round(row['start']*RATE)
    if writer.tell()>start:raise ValueError('Overlapping spoken affirmations')
    writer.write(np.zeros(start-writer.tell(),dtype='float32'));writer.write(audio)
-   receipts.append(dict(start=row['start'],duration=len(audio)/RATE,text=row['text']))
+   receipts.append(dict(start=row['start'],duration=len(audio)/RATE,text=row['text'],kind=row.get('kind','affirmation'),rms=float(np.sqrt(np.mean(audio**2)))))
   writer.write(np.zeros(plan['seconds']*RATE-writer.tell(),dtype='float32'))
  partial.replace(target)
  with target.open('rb') as handle:voice_hash=hashlib.file_digest(handle,'sha256').hexdigest()
- atomic(out/'affirmation-voice-report.json',dict(sha256=voice_hash,mode=MODE,voice=VOICE,model_revision=REVISION,seconds=plan['seconds'],utterances=receipts))
+ atomic(out/'affirmation-voice-report.json',dict(sha256=voice_hash,mode=plan['affirmation_mode'],voice=VOICE,model_revision=REVISION,seconds=plan['seconds'],utterances=receipts))
  print(json.dumps(dict(stage='female_affirmation_voice_ready',sentences=len(receipts))),flush=True)
 
 if __name__=='__main__':

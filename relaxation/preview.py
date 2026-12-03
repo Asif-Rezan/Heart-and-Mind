@@ -187,10 +187,24 @@ def atmospheric(im,depth,t,scene,rng_points):
   rings.putalpha(ImageChops.multiply(rings.getchannel('A'),mask));layer.alpha_composite(rings)
  im.alpha_composite(layer);return im.convert('RGB')
 
+def affirmation_thumbnail_image(out,pipeline,data):
+ import torch
+ prompt='Photorealistic editorial wellbeing portrait, natural skin texture, warm cinematic light. '+data['thumbnail']['visual_prompt']
+ for attempt in range(3):
+  with torch.inference_mode():result=pipeline(prompt,negative_prompt='text, letters, watermark, cartoon, illustration, disfigured, nude, lingerie, seductive pose, animal, snake, violence',width=1024,height=576,num_inference_steps=24,guidance_scale=7,generator=torch.Generator(device='cpu').manual_seed(seed(data['run_id'],9800+attempt)))
+  if any(getattr(result,'nsfw_content_detected',None) or []):continue
+  im=result.images[0].convert('RGB')
+  if im.size!=(1024,576) or np.asarray(im).std()<3:continue
+  target=out/'thumbnail-source.png';tmp=out/'thumbnail-source.partial.png';im.save(tmp);tmp.replace(target);return
+ raise ValueError('Affirmation thumbnail image failed validation; refusing unrelated scenery fallback')
+
 def thumbnail(out,images,data):
  from PIL import ImageFilter,ImageStat,ImageEnhance
  import colorsys
- i=data['thumbnail']['scene_index'];im=images[i].resize((1920,1080),Image.Resampling.LANCZOS)
+ i=data['thumbnail']['scene_index']
+ if data.get('affirmation_mode')=='gentle-evening-affirmations-v2':
+  with Image.open(out/'thumbnail-source.png') as source:im=source.convert('RGB').resize((1920,1080),Image.Resampling.LANCZOS)
+ else:im=images[i].resize((1920,1080),Image.Resampling.LANCZOS)
  # Thumbnail-only punch: video images retain natural photographic colours.
  im=ImageEnhance.Color(im).enhance(1.18)
  im=ImageEnhance.Contrast(im).enhance(1.12)
@@ -226,7 +240,7 @@ def thumbnail(out,images,data):
   label_font=ImageFont.truetype(str(fontpath),68)
   draw.text((90,970),LABEL,font=label_font,fill='white',stroke_width=5,stroke_fill='black')
  im.save(out/'thumbnail.jpg',quality=95)
- (out/'thumbnail-design.json').write_text(json.dumps(dict(headline=headline,audio_label=data['thumbnail'].get('audio_label'),scene_index=i,placement=list(chosen),font_size=f.size,lines=lines,accent=list(accent),style='photographic scene, large invitation text, complementary keyword, no opaque card'),indent=2))
+ (out/'thumbnail-design.json').write_text(json.dumps(dict(headline=headline,audio_label=data['thumbnail'].get('audio_label'),scene_index=i,source=data['thumbnail'].get('source','video-scene'),visual_prompt=data['thumbnail'].get('visual_prompt'),placement=list(chosen),font_size=f.size,lines=lines,accent=list(accent),style='photographic scene, large invitation text, complementary keyword, no opaque card'),indent=2))
 
 def compose(out):
  audio_report=mixed_audio(out)

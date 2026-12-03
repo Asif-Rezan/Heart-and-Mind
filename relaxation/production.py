@@ -30,6 +30,9 @@ def image_shard(out,shard):
  data=json.loads((out/'plan.json').read_text());indices=shard_images(shard,len(data['scenes']))
  pipeline=image_pipeline()
  for index in indices:image(out,index,pipeline=pipeline,make_depth=False)
+ if shard==0 and data.get('affirmation_mode')=='gentle-evening-affirmations-v2':
+  from .preview import affirmation_thumbnail_image
+  affirmation_thumbnail_image(out,pipeline,data)
  del pipeline;gc.collect()
  for index in indices:depth_mask(out,index,out/f'scene-{index:02d}.png')
  print('FIVE_IMAGES_AND_DEPTH_READY',shard,indices,flush=True)
@@ -91,6 +94,7 @@ def clip_worker(out,index):
 def audio_worker(out):
  import soundfile as sf
  from .preview import mixed_audio
+ from .affirmations import narration_count,MIX_FILTER,MODE
  data=json.loads((out/'plan.json').read_text());mixed_audio(out)
  # Build a short continuous bed from already crossfaded originals, before the
  # compositor's global end fades. No need for a 3-hour NumPy/WAV allocation.
@@ -100,12 +104,15 @@ def audio_worker(out):
   pcm,sr=sf.read(out/filename,dtype='float32',always_2d=True);pcm=extend(pcm,sr,seconds=70,fade_seconds=4)
   g=math.gcd(sr,48000);pcm=resample_poly(pcm,48000//g,sr//g,axis=0)
   rms=max(float(np.sqrt(np.mean(pcm.astype(float)**2))),1e-6);tracks.append(pcm*min(8,10**(db/20)/rms))
- bed=sum(tracks);sf.write(out/'production-bed.wav',bed,48000,subtype='PCM_16')
+ bed=sum(tracks)
+ if data.get('affirmation_mode'):bed*=min(1,.16/max(float(np.max(np.abs(bed))),1e-6))
+ sf.write(out/'production-bed.wav',bed,48000,subtype='PCM_16')
  # Ten seconds overlap makes the loop seam smooth; keep the central 60 seconds.
  # Blend the previous tail into its beginning rather than looping a faded bed.
  n=48000*5;r=np.linspace(0,1,n)[:,None]
  join=bed[60*48000:65*48000]*(1-r)+bed[:n]*r
  a=np.concatenate([join,bed[n:60*48000]])
+ bed_rms=float(np.sqrt(np.mean(a.astype(float)**2)))
  sf.write(out/'production-loop.wav',a,48000,subtype='PCM_16')
  seconds=data['seconds']
  target=out/'production-audio.m4a';pending=out/'production-audio.partial.m4a'
@@ -122,9 +129,12 @@ def audio_worker(out):
   import hashlib
   receipt=json.loads((out/'affirmation-voice-report.json').read_text())
   with voice.open('rb') as handle:actual_voice=hashlib.file_digest(handle,'sha256').hexdigest()
-  if receipt.get('sha256')!=actual_voice or len(receipt.get('utterances',[]))!=40:raise ValueError('Narration checksum/count differs from generated voice receipt')
-  duck='[0:a]asplit=2[vkey][voice];[vkey]apad[key];[1:a][key]sidechaincompress=threshold=0.015:ratio=4:attack=80:release=900[bed];[bed][voice]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.89:level=false[mix]'
-  subprocess.run(['ffmpeg','-v','error','-y','-i',str(voice),'-i',str(target),'-filter_complex',duck,'-map','[mix]','-t',str(seconds),'-ar','48000','-ac','2','-c:a','aac','-b:a','192k',str(pending)],check=True,timeout=1800)
+  if data.get('hook') and [r.get('start') for r in receipt.get('utterances',[])]!=[0]+[r['start'] for r in data['affirmations']]:raise ValueError('Narration timings differ from the generated hook and ten-second affirmation plan')
+  if receipt.get('sha256')!=actual_voice or len(receipt.get('utterances',[]))!=narration_count(data):raise ValueError('Narration checksum/count differs from generated voice receipt')
+  voice_levels=[r.get('rms',0) for r in receipt['utterances']]
+  if data['affirmation_mode']==MODE and (not voice_levels or min(voice_levels)<bed_rms*2):raise ValueError('Voice must be at least 6 dB above the constant background bed')
+  mix_filter=MIX_FILTER
+  subprocess.run(['ffmpeg','-v','error','-y','-i',str(voice),'-i',str(target),'-filter_complex',mix_filter,'-map','[mix]','-t',str(seconds),'-ar','48000','-ac','2','-c:a','aac','-b:a','192k',str(pending)],check=True,timeout=1800)
   pending.replace(target)
   final=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_format','-show_streams','-of','json',str(target)]))
   audio=next(s for s in final['streams'] if s['codec_type']=='audio')
@@ -132,7 +142,7 @@ def audio_worker(out):
  if data.get('affirmation_mode'):
   from asmr.plan import atomic
   with target.open('rb') as handle:master_hash=__import__('hashlib').file_digest(handle,'sha256').hexdigest()
-  atomic(out/'affirmation-mix-report.json',dict(voice_sha256=actual_voice,audio_sha256=master_hash,seconds=seconds,utterances=40,ducked=True))
+  atomic(out/'affirmation-mix-report.json',dict(voice_sha256=actual_voice,audio_sha256=master_hash,seconds=seconds,utterances=narration_count(data),ducked=False,voice_rms_target=.18,background_gain_automated=False,bed_rms=bed_rms,minimum_voice_rms=min(voice_levels)))
  print(json.dumps(dict(stage='audio_verified',seconds=seconds,channels=2,sample_rate=48000)),flush=True)
 
 def label_clip(base,target,text,*,intro=False,credits=False):
@@ -159,7 +169,8 @@ def assemble(out):
   validate_affirmations(data)
   mix=json.loads((out/'affirmation-mix-report.json').read_text())
   with (out/'production-audio.m4a').open('rb') as handle:audio_hash=__import__('hashlib').file_digest(handle,'sha256').hexdigest()
-  if mix.get('audio_sha256')!=audio_hash or mix.get('utterances')!=40 or not mix.get('ducked'):raise ValueError('Verified spoken mix receipt required before assembly')
+  from .affirmations import narration_count,MODE
+  if mix.get('audio_sha256')!=audio_hash or mix.get('utterances')!=narration_count(data) or (data['affirmation_mode']==MODE and mix.get('ducked') is not False):raise ValueError('Verified spoken mix receipt required before assembly')
  seconds=data['seconds'];chapter_seconds=600 if seconds==1800 else 900;chapters=math.ceil(seconds/chapter_seconds)
  if seconds not in (1800,10800) or len(rows)!=seconds//10:raise ValueError('Unexpected production duration/timeline')
  for a,b in zip(rows,rows[1:]):
@@ -199,7 +210,7 @@ def assemble(out):
  images=[Image.open(out/f'scene-{i:02d}.png').convert('RGB') for i in range(len(data['scenes']))];thumbnail(out,images,data)
  (out/'chapters.txt').write_text(data['chapters']+'\n')
  with target.open('rb') as handle:video_hash=__import__('hashlib').file_digest(handle,'sha256').hexdigest()
- (out/'production-report.json').write_text(json.dumps(dict(seconds=seconds,frames=seconds*24,unique_images=len(data['scenes']),affirmation_mode=data.get('affirmation_mode'),narration_utterances=len(data.get('affirmations',[])),reusable_clips=len({(r['image'],r['variant']) for r in rows}),slots=len(rows),adjacent_duplicate_images=False,chapters=chapters,publication=False,attribution_mode=data.get('attribution_mode','description'),sound_credit=data.get('sound_credit',''),video_sha256=video_hash,editing_features=FEATURES if data.get('editing_profile')=='nature-polish-v1' else [],transitions='Two-second smooth dissolves baked into reusable clips'),indent=2))
+ (out/'production-report.json').write_text(json.dumps(dict(seconds=seconds,frames=seconds*24,unique_images=len(data['scenes']),affirmation_mode=data.get('affirmation_mode'),narration_utterances=narration_count(data) if data.get('affirmation_mode') else 0,reusable_clips=len({(r['image'],r['variant']) for r in rows}),slots=len(rows),adjacent_duplicate_images=False,chapters=chapters,publication=False,attribution_mode=data.get('attribution_mode','description'),sound_credit=data.get('sound_credit',''),video_sha256=video_hash,editing_features=FEATURES if data.get('editing_profile')=='nature-polish-v1' else [],transitions='Two-second smooth dissolves baked into reusable clips'),indent=2))
 def main(argv=None):
  p=argparse.ArgumentParser();p.add_argument('stage',choices=['plan','images','clips','audio','assemble']);p.add_argument('--out',type=Path,default=Path('output/relaxation-production'));p.add_argument('--run-id',default='local');p.add_argument('--seconds',type=int,choices=[1800,10800],default=1800);p.add_argument('--index',type=int,choices=range(20),default=0);a=p.parse_args(argv);a.out.mkdir(parents=True,exist_ok=True)
  if a.stage=='plan':

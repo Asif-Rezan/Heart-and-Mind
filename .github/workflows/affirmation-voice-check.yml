@@ -26,14 +26,15 @@ jobs:
         python - <<'PY'
         import numpy as np, soundfile as sf
         from pathlib import Path
-        from relaxation.affirmations import voice_engine,RATE
+        from relaxation.affirmations import voice_engine,fit_speech,RATE
         out=Path('output/affirmation-voice-check');out.mkdir(parents=True,exist_ok=True)
         speak=voice_engine()
-        clips=[speak(text) for text in ['I can let today be enough.','I can take things one step at a time.']]
-        for clip in clips:
-            if not RATE*.5<len(clip)<RATE*15 or not np.isfinite(clip).all() or np.sqrt(np.mean(clip**2))<1e-5:raise ValueError('Invalid real voice sample')
-        sf.write(out/'warm-female-affirmation-sample.wav',np.concatenate([clips[0],np.zeros(RATE*3),clips[1]]),RATE)
-        print('Real Kokoro af_heart female voice verified on CPU')
+        hook='Some days leave a little more on your mind than you expected. This evening can be a place to set one small worry down. Over the next few minutes, gentle words, soft piano, and steady rain offer room for a kinder conversation with yourself. Stay for whatever feels useful, and let this first quiet moment be enough.'
+        clips=[fit_speech(speak(hook),'hook')]+[fit_speech(speak(text),'affirmation') for text in ['I can let today be enough.','I can take things one step at a time.']]
+        for index,clip in enumerate(clips):
+            if not RATE*.5<len(clip)<RATE*(29 if index==0 else 8.5) or not np.isfinite(clip).all() or np.sqrt(np.mean(clip**2))<1e-5:raise ValueError('Invalid real voice sample')
+        sf.write(out/'warm-female-affirmation-sample.wav',np.concatenate([clips[0],np.zeros(30*RATE-len(clips[0])),clips[1],np.zeros(10*RATE-len(clips[1])),clips[2]]),RATE)
+        print('Real Kokoro af_bella warm deep female voice verified on CPU')
         PY
     - uses: actions/upload-artifact@v4
       with:

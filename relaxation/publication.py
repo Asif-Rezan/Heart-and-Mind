@@ -86,7 +86,8 @@ def verify_media(root,plan):
  source=root/'video.mp4'
  report=json.loads((root/'production-report.json').read_text())
  with source.open('rb') as f:actual_hash=hashlib.file_digest(f,'sha256').hexdigest()
- if plan.get('affirmation_mode') and (report.get('affirmation_mode')!=plan['affirmation_mode'] or report.get('narration_utterances')!=40):raise ValueError('Spoken affirmation assembly receipt missing')
+ from .affirmations import narration_count
+ if plan.get('affirmation_mode') and (report.get('affirmation_mode')!=plan['affirmation_mode'] or report.get('narration_utterances')!=narration_count(plan)):raise ValueError('Spoken affirmation assembly receipt missing')
  if report.get('video_sha256')!=actual_hash:raise ValueError('Rendered relaxation video checksum differs from assembly receipt')
  probe=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_format','-show_streams','-show_chapters','-of','json',str(source)]))
  video=next(s for s in probe['streams'] if s['codec_type']=='video')

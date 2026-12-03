@@ -205,6 +205,8 @@ jobs:
 
           output/relaxation-production/depth-*.png
 
+          output/relaxation-production/thumbnail-source.png
+
           '
         overwrite: true
         retention-days: 7
