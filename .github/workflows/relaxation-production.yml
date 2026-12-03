@@ -23,7 +23,29 @@ env:
   AUDIO_LANGUAGE: en
   VIDEO_CATEGORY_ID: '10'
 jobs:
+  daily-slot:
+    name: Claim daily generation slot without duplicates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.guard.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: guard
+        uses: actions/github-script@v7
+        with:
+          retries: 3
+          script: |
+            const {main} = require(process.env.GITHUB_WORKSPACE + '/.github/scripts/daily-schedule-guard.cjs');
+            await main({github, context, core});
   preflight:
+    needs: ["daily-slot"]
+    if: ${{ needs.daily-slot.outputs.run == 'true' }}
     name: Verify publishing accounts before generation
     concurrency:
       group: heart-and-mind-drive-cleanup
@@ -54,7 +76,8 @@ jobs:
       FACEBOOK_PAGE_ACCESS_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
       FACEBOOK_PAGE_ID: ${{ vars.FACEBOOK_PAGE_ID }}
   plan:
-    needs: preflight
+    needs: ["daily-slot", "preflight"]
+    if: ${{ needs.daily-slot.outputs.run == 'true' }}
     name: AI thirty-minute concept, fresh affirmations, images and SEO
     runs-on: ubuntu-24.04
     timeout-minutes: 100
@@ -86,8 +109,9 @@ jobs:
         overwrite: true
         retention-days: 7
   voice:
+    needs: ["daily-slot", "plan"]
+    if: ${{ needs.daily-slot.outputs.run == 'true' }}
     name: Warm female affirmation voice · CPU
-    needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -116,8 +140,9 @@ jobs:
         if-no-files-found: error
         retention-days: 7
   images:
+    needs: ["daily-slot", "plan"]
+    if: ${{ needs.daily-slot.outputs.run == 'true' }}
     name: AI landscape batch · ${{ matrix.shard }} · five images
-    needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     strategy:
@@ -184,8 +209,9 @@ jobs:
         overwrite: true
         retention-days: 7
   music:
+    needs: ["daily-slot", "plan"]
+    if: ${{ needs.daily-slot.outputs.run == 'true' }}
     name: Original AI piano · parallel with images and rain
-    needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
@@ -239,8 +265,9 @@ jobs:
         overwrite: true
         retention-days: 7
   rain:
+    needs: ["daily-slot", "plan"]
+    if: ${{ needs.daily-slot.outputs.run == 'true' }}
     name: Natural recorded rain · parallel with piano and images
-    needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     steps:
@@ -276,10 +303,9 @@ jobs:
         overwrite: true
         retention-days: 7
   clips:
+    needs: ["daily-slot", "plan", "images"]
+    if: ${{ needs.daily-slot.outputs.run == 'true' }}
     name: Reusable clips · ${{ matrix.shard }} · five images × four takes
-    needs:
-    - plan
-    - images
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -338,12 +364,9 @@ jobs:
         overwrite: true
         retention-days: 7
   audio:
+    needs: ["daily-slot", "plan", "music", "rain", "voice"]
+    if: ${{ needs.daily-slot.outputs.run == 'true' }}
     name: Thirty-minute spoken affirmations, piano and rain
-    needs:
-    - plan
-    - music
-    - rain
-    - voice
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -385,12 +408,9 @@ jobs:
         overwrite: true
         retention-days: 7
   assemble:
+    needs: ["daily-slot", "plan", "images", "clips", "audio"]
+    if: ${{ needs.daily-slot.outputs.run == 'true' }}
     name: Fast concat · 30 minutes · chapters and metadata
-    needs:
-    - plan
-    - images
-    - clips
-    - audio
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -431,11 +451,12 @@ jobs:
         compression-level: 0
         retention-days: 7
   youtube:
+    needs: ["daily-slot", "assemble"]
+    if: ${{ needs.daily-slot.outputs.run == 'true' }}
     name: Publish and verify YouTube
     concurrency:
       group: heart-and-mind-drive-cleanup
       cancel-in-progress: false
-    needs: assemble
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -470,8 +491,9 @@ jobs:
       FACEBOOK_PAGE_ACCESS_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
       FACEBOOK_PAGE_ID: ${{ vars.FACEBOOK_PAGE_ID }}
   facebook:
+    needs: ["daily-slot", "youtube"]
+    if: ${{ needs.daily-slot.outputs.run == 'true' }}
     name: Facebook publishing (paused)
-    needs: youtube
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -491,9 +513,9 @@ jobs:
       FACEBOOK_PAGE_ACCESS_TOKEN: ${{ secrets.FACEBOOK_PAGE_ACCESS_TOKEN }}
       FACEBOOK_PAGE_ID: ${{ vars.FACEBOOK_PAGE_ID }}
   cleanup:
+    needs: ["daily-slot", "youtube", "facebook"]
+    if: ${{ needs.daily-slot.outputs.run == 'true' && (always() && needs.youtube.result == 'success' && (needs.facebook.result == 'success' || needs.facebook.result == 'skipped')) }}
     name: Clean Drive after required publications
-    needs: [youtube, facebook]
-    if: ${{ always() && needs.youtube.result == 'success' && (needs.facebook.result == 'success' || needs.facebook.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     concurrency:
@@ -518,6 +540,8 @@ jobs:
 'on':
   schedule:
   - cron: '0 18 * * *' # 00:00 Asia/Dhaka (UTC+6)
+  - cron: '17,47 18 * * *' # Backup: 00:17 and 00:47 Asia/Dhaka
+  - cron: '17 19 * * *' # Final backup: 01:17 Asia/Dhaka
   workflow_dispatch:
     inputs:
       publish:
