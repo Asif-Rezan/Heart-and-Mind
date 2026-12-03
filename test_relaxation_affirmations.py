@@ -182,3 +182,31 @@ class RepeatedBatchRecoveryTests(unittest.TestCase):
    with self.assertRaisesRegex(ValueError,'accepted sentences retained'):a.add_plan(Path(directory),original)
   self.assertEqual(model.call_count,12)
   self.assertEqual(len(saved['relaxation/affirmation-drafts/123/script-v2.json']['lines']),130)
+
+class HookRepairTests(unittest.TestCase):
+ def response(self):
+  return {'choices':[{'message':{'content':json.dumps(dict(
+   recognition='Some evenings leave your thoughts wandering through unfinished tasks, while a small part of you simply wants a quieter moment.',
+   reason_to_stay='This session offers gentle words with piano and rain, giving you room to notice a kinder perspective on your day.',
+   invitation='You can stay for the phrases that feel useful, allowing the pauses between them to become a little space for yourself.'))}}]}
+ def test_short_hook_is_expanded_with_word_bounded_parts(self):
+  model=Mock(return_value=self.response())
+  hook=a.repair_hook('Let today settle.',model,'123','rainy garden')
+  a.validate_hook(hook);self.assertEqual(model.call_count,1)
+  schema=model.call_args.args[1]['response_format']['json_schema']['schema']
+  from lyrics_cpu import CARTOON_WORD_PATTERN
+  self.assertTrue(all(p['pattern']==CARTOON_WORD_PATTERN for p in schema['properties'].values()))
+ def test_repair_is_bounded_when_model_keeps_returning_short_parts(self):
+  model=Mock(return_value={'choices':[{'message':{'content':json.dumps(dict(recognition='Too short.',reason_to_stay='Too short.',invitation='Too short.'))}}]})
+  with self.assertRaisesRegex(ValueError,'repair exhausted'):a.repair_hook('Short.',model,'123','garden')
+  self.assertEqual(model.call_count,3)
+ def test_only_hook_is_repaired_without_regenerating_valid_lines_or_metadata(self):
+  original=plan();original.pop('affirmation_mode');original.pop('affirmations')
+  p=plan();package=dict(hook='Let today settle.',thumbnail_visual=VISUAL,title=p['title'],description='Warm female spoken voice with piano and recorded rain.',headline='LET TODAY GO',tags=p['youtube']['snippet']['tags'],chapter_titles=p['chapter_titles'],lines=lines()[:20])
+  store=Mock();store.load.side_effect=lambda key,default:copy.deepcopy(default)
+  replies=[{'choices':[{'message':{'content':json.dumps(package)}}]},self.response()]+[{'choices':[{'message':{'content':json.dumps(dict(lines=lines()[i:i+20]))}}]} for i in range(20,a.COUNT,20)]
+  with tempfile.TemporaryDirectory() as directory,patch('relaxation.store.Store',return_value=store),patch('lyrics_cpu.request_story',side_effect=replies) as model:
+   result=a.add_plan(Path(directory),original)
+   self.assertTrue((Path(directory)/'affirmation-hook-repair.json').exists())
+  self.assertEqual([r['text'] for r in result['affirmations']],lines())
+  self.assertEqual(result['title'],package['title']);self.assertEqual(model.call_count,10)

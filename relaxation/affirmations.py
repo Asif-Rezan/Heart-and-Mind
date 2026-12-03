@@ -21,6 +21,30 @@ def validate_hook(value):
  if re.search(r'\b(guaranteed|cure|subliminal|millionaire|manifest|perfect life)\b',value,re.I):raise ValueError('Hook must be credible without miracle promises')
  return value
 
+def repair_hook(value,request,run,environment):
+ # Three independently word-bounded sentences avoid regenerating metadata and lines.
+ from lyrics_cpu import CARTOON_WORD_PATTERN
+ from .planning import obj
+ schema=obj(**{name:dict(type='string',pattern=CARTOON_WORD_PATTERN,maxLength=250) for name in ['recognition','reason_to_stay','invitation']})
+ errors=[]
+ for attempt in range(3):
+  prompt=('Repair ONLY the spoken opening hook for an adult evening affirmation session with piano and rain. '
+          'Return three sentences: recognition of an everyday feeling, a believable reason to stay, and a gentle invitation. '
+          'Each sentence must have 18-24 words, for 54-72 words TOTAL. Use natural complete sentences, calm warm language, no pressure, cures, perfection or guaranteed results. '
+          'Environment: '+environment+'. Previous short hook to expand: '+str(value)+'. Corrections: '+'; '.join(errors))
+  seed=int(hashlib.sha256(f'{run}:hook:{attempt}'.encode()).hexdigest()[:8],16)%(2**31-3)
+  response=request('chat/completions',dict(messages=[dict(role='user',content=prompt)],response_format=dict(type='json_schema',json_schema=dict(schema=schema)),seed=seed,max_completion_tokens=700,validation_attempts=2))
+  try:
+   data=json.loads(response['choices'][0]['message']['content'])
+   from jsonschema import validate as check
+   check(data,schema)
+   hook=' '.join(data[name].strip() for name in schema['properties'])
+   validate_hook(hook)
+   return hook
+  except (ValueError,KeyError,TypeError,ValidationError) as error:
+   errors.append(str(error)[:150])
+ raise ValueError('Opening hook repair exhausted: '+'; '.join(errors))
+
 LABEL='SPOKEN AFFIRMATIONS'
 REPO='hexgrad/Kokoro-82M'
 REVISION='f3ff3571791e39611d31c381e3a41a3af07b4987'
@@ -109,7 +133,10 @@ def add_plan(out,plan):
      try:validate_lines([candidate],lines+accepted);accepted.append(candidate)
      except ValueError as error:rejected.append(dict(text=candidate,reason=str(error)))
     if not line_only:
-     validate_hook(data['hook'])
+     try:validate_hook(data['hook'])
+     except ValueError:
+      data['hook']=repair_hook(data.get('hook'),request_story,run,plan['environment'])
+      atomic(out/'affirmation-hook-repair.json',dict(words=len(data['hook'].split()),repaired=True))
      if len(data['thumbnail_visual'].split())<15:raise ValueError('Relevant emotional thumbnail scene required')
      if not all(re.search(r'\b'+w+r'\b',data['title'],re.I) for w in ['affirmations','piano','rain']):raise ValueError('Title needs affirmations, piano and rain')
      if not re.search(r'\b(voice|spoken|female|narration)\b',data['description'][:350],re.I):raise ValueError('Description needs spoken voice disclosure')
