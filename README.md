@@ -172,3 +172,5 @@ If the opening hook misses its 50–75-word target, only the hook is repaired: t
 Concept diversity recovery: shared piano/rain search words do not by themselves indicate a duplicate episode. Exact repeated ideas, titles and concept IDs remain blocked. On a novelty rejection, planning requests a small AI visual concept consistent with the episode wildlife habitat, validates it against history, and locks its fields in the next full package schema. Recovery is limited to three planning attempts, with planning-diagnostics.json and concept-recovery.json saved for diagnosis. No duplicate idea is silently accepted.
 
 Generation recovery (2026-12-06): Repeated affirmation title/headline repair uses a small independently seeded AI request while retaining valid hook, script lines and metadata. Three attempts remain bounded and duplicates are never silently accepted.
+
+Concept-only recovery now tries up to three independently seeded candidates, includes rejected candidates in feedback, and checks every candidate against full history. Duplicate protection remains enabled.

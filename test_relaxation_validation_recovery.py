@@ -56,3 +56,15 @@ class NovelConceptRecoveryTests(unittest.TestCase):
   old=package();concept={key:old[key] for key in ('idea','concept_id','environment')}
   with self.assertRaisesRegex(ValueError,'repeated a prior'):
    fresh_concept(lambda *args:self.reply(concept),[old],123,'South Asian monsoon forest')
+
+class ConceptCandidateTests(unittest.TestCase):
+ def test_rejected_concept_is_in_feedback_and_next_seed_changes(self):
+  from relaxation.planning import fresh_concept
+  old=package();calls=[]
+  fresh=dict(idea='Orchid laden limestone arch above a shaded pool',concept_id='orchid-limestone-arch',environment='South Asian limestone forest')
+  def request(endpoint,payload):
+   calls.append(payload);value={k:old[k] for k in ('idea','concept_id','environment')} if len(calls)==1 else fresh
+   return {'choices':[{'message':{'content':json.dumps(value)}}]}
+  self.assertEqual(fresh_concept(request,[old],123,'South Asian forest'),fresh)
+  self.assertEqual(len(calls),2);self.assertNotEqual(calls[0]['seed'],calls[1]['seed'])
+  self.assertIn(old['concept_id'],calls[1]['messages'][0]['content'])
