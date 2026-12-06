@@ -45,6 +45,26 @@ def repair_hook(value,request,run,environment):
    errors.append(str(error)[:150])
  raise ValueError('Opening hook repair exhausted: '+'; '.join(errors))
 
+def repair_packaging(data,recent,request,run,focus):
+ from .planning import obj,text
+ from jsonschema import validate as check
+ schema=obj(title=text(95),headline=text(28))
+ for attempt in range(3):
+  prompt=('Rewrite ONLY title and thumbnail headline for this evening affirmation session. '
+   'Title must name affirmations, piano and rain and include one uppercase mood word: SOOTHING, CALM, PEACEFUL, SERENE, TRANQUIL or DREAMY. '
+   'Headline must be 2-4 words, no question mark, a specific believable emotional benefit. '
+   'Explore '+focus+'. Invent different wording from ALL previous titles and headlines: '+json.dumps(recent)+
+   '. Current rejected title/headline: '+json.dumps({k:data[k] for k in ('title','headline')}))
+  seed=int(hashlib.sha256(f'{run}:packaging:{attempt}'.encode()).hexdigest()[:8],16)%(2**31-3)
+  response=request('chat/completions',dict(messages=[dict(role='user',content=prompt)],response_format=dict(type='json_schema',json_schema=dict(schema=schema)),seed=seed,temperature=.95,max_completion_tokens=350,validation_attempts=2))
+  value=json.loads(response['choices'][0]['message']['content']);check(value,schema)
+  if any(clean(value['title'])==clean(old.get('title','')) or clean(value['headline'])==clean(old.get('thumbnail','')) for old in recent):continue
+  if not all(re.search(r'\b'+w+r'\b',value['title'],re.I) for w in ('affirmations','piano','rain')):continue
+  if not re.search(r'\b(SOOTHING|CALM|PEACEFUL|SERENE|TRANQUIL|DREAMY)\b',value['title']):continue
+  if not 2<=len(value['headline'].split())<=4 or '?' in value['headline']:continue
+  return dict(data,**value)
+ raise ValueError('Unique affirmation packaging repair exhausted')
+
 LABEL='SPOKEN AFFIRMATIONS'
 REPO='hexgrad/Kokoro-82M'
 REVISION='f3ff3571791e39611d31c381e3a41a3af07b4987'
@@ -141,7 +161,8 @@ def add_plan(out,plan):
      if not all(re.search(r'\b'+w+r'\b',data['title'],re.I) for w in ['affirmations','piano','rain']):raise ValueError('Title needs affirmations, piano and rain')
      if not re.search(r'\b(voice|spoken|female|narration)\b',data['description'][:350],re.I):raise ValueError('Description needs spoken voice disclosure')
      if not 2<=len(data['headline'].split())<=4 or '?' in data['headline']:raise ValueError('Use 2-4 word truthful headline')
-     if any(clean(data['title'])==clean(old.get('title','')) or clean(data['headline'])==clean(old.get('thumbnail','')) for old in recent):raise ValueError('Title/headline repeats a previous episode; create new wording')
+     if any(clean(data['title'])==clean(old.get('title','')) or clean(data['headline'])==clean(old.get('thumbnail','')) for old in recent):
+      data=repair_packaging(data,recent,request_story,run,focus)
      if len({clean(t) for t in data['chapter_titles']})!=3:raise ValueError('Distinct chapter titles required')
      if len(set(t.lower() for t in data['tags']))!=len(data['tags']) or len(','.join(data['tags']))>450:raise ValueError('Invalid tag budget')
      if not re.search(r'\b(SOOTHING|CALM|PEACEFUL|SERENE|TRANQUIL|DREAMY)\b',data['title']):raise ValueError('Title needs one uppercase mood word')
