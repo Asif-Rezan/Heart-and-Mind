@@ -221,12 +221,12 @@ def generate(out,run,seed_fn,seconds=60,image_count=6):
   nature_license='CC-BY-4.0; attribution required',nature_backend='field_recording',rain_seconds=60,
   audio_design='Original AI piano plus verified licensed real rain, quiet-window selection and long overlaps',image_source_size=[1024,576],art_style=STYLE_ID,editing_profile='nature-polish-v1',version=3)
  from .visual_briefs import apply_briefs
- apply_briefs(data['scenes'])
+ apply_briefs(data['scenes'],seed_fn(run,777))
  apply_wildlife(data['scenes'],wildlife_region)
  data['wildlife_region']=wildlife_region[0]
  for i,s in enumerate(data['scenes']):
   s['art_style']=STYLE_ID
-  s.update(index=i,start=i*10,duration=10,seed=seed_fn(run,i),prompt=f"Ultra-realistic nature photograph. {s.get('animal_brief','')}. {s['composition_brief']}. {s['view']}. {data['environment']}. {data['lighting']}. Natural colours, realistic textures, gentle rain, no people or text.")
+  s.update(index=i,start=i*10,duration=10,seed=seed_fn(run,i),prompt=f"Ultra-realistic nature photograph. {s.get('animal_brief','')}. {s['composition_brief']}. {s['view']}. {data['environment']}. {data['lighting']}. Professional full-frame nature photography, believable natural colour and exposure, crisp focal subject with gentle depth falloff, rich varied greens, restrained warm highlights, clear foreground middle distance and background. Gentle rain, detailed realistic textures, no people or text, no CGI, no illustration, no excessive fog or repeated centered river layout.")
  data['music_prompt']='Gentle sparse felt piano, warm ambient pads, slow peaceful tempo, no drums, no vocals or speech. '+data['music_prompt']
  if seconds==60:
   data['chapters']='\n'.join(f'0:{i*10:02d} {s["chapter"]}' for i,s in enumerate(data['scenes']))

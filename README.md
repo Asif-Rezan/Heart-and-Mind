@@ -174,3 +174,5 @@ Concept diversity recovery: shared piano/rain search words do not by themselves 
 Generation recovery (2026-12-06): Repeated affirmation title/headline repair uses a small independently seeded AI request while retaining valid hook, script lines and metadata. Three attempts remain bounded and duplicates are never silently accepted.
 
 Concept-only recovery now tries up to three independently seeded candidates, includes rejected candidates in feedback, and checks every candidate against full history. Duplicate protection remains enabled.
+
+Nature visual direction v3: thumbnail uses a fresh episode-related photographic nature focal point with clean dark text space instead of a mandatory human portrait. Keep the truthful spoken-affirmation label and episode-specific emotional benefit headline. Background shot families and camera layouts rotate by episode seed, with layered natural depth, realistic exposure and restrained highlights. CTR uplift requires analytics validation.

@@ -189,9 +189,9 @@ def atmospheric(im,depth,t,scene,rng_points):
 
 def affirmation_thumbnail_image(out,pipeline,data):
  import torch
- prompt='Photorealistic editorial wellbeing portrait, natural skin texture, warm cinematic light. '+data['thumbnail']['visual_prompt']
+ prompt='Professional ultra-realistic nature photography, no people or faces, one striking natural focal point on the right, clean darker left third for text, luminous natural highlights, detailed foliage, realistic water reflections. Episode setting: '+data['environment']+'. '+data['thumbnail']['visual_prompt']
  for attempt in range(3):
-  with torch.inference_mode():result=pipeline(prompt,negative_prompt='text, letters, watermark, cartoon, illustration, disfigured, nude, lingerie, seductive pose, animal, snake, violence',width=1024,height=576,num_inference_steps=24,guidance_scale=7,generator=torch.Generator(device='cpu').manual_seed(seed(data['run_id'],9800+attempt)))
+  with torch.inference_mode():result=pipeline(prompt,negative_prompt='text, letters, watermark, cartoon, illustration, disfigured, nude, lingerie, seductive pose, person, face, portrait, human, animal, snake, violence, oversaturated, plastic, flat lighting, heavy fog',width=1024,height=576,num_inference_steps=24,guidance_scale=7,generator=torch.Generator(device='cpu').manual_seed(seed(data['run_id'],9800+attempt)))
   if any(getattr(result,'nsfw_content_detected',None) or []):continue
   im=result.images[0].convert('RGB')
   if im.size!=(1024,576) or np.asarray(im).std()<3:continue
@@ -220,7 +220,7 @@ def thumbnail(out,images,data):
   if len(lines)<=3 and max(draw.textlength(line,font=f) for line in lines)<=1000:break
  height=len(lines)*(f.size+25)
  candidates=[(90,65),(90,1080-height-(190 if data.get('affirmation_mode') else 85))]
- chosen=min(candidates,key=lambda p:ImageStat.Stat(im.crop((p[0],p[1],p[0]+1700,p[1]+height)).convert('L').filter(ImageFilter.FIND_EDGES)).mean[0])
+ chosen=(90,250) if data['thumbnail'].get('visual_style')=='nature-benefit-v3' else min(candidates,key=lambda p:ImageStat.Stat(im.crop((p[0],p[1],p[0]+1700,p[1]+height)).convert('L').filter(ImageFilter.FIND_EDGES)).mean[0])
  # Soft local shade improves mobile readability without an opaque text card.
  shade=Image.new('RGBA',im.size);sd=ImageDraw.Draw(shade)
  for y in range(max(0,chosen[1]-30),min(1080,chosen[1]+height+35)):

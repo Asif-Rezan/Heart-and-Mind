@@ -23,10 +23,10 @@ FAMILIES=[
 ]
 VIEWS=['wide establishing composition','medium composition with a strong foreground subject','low eye-level composition with layered depth','diagonal composition with an open middle distance','side-on composition with a distinct natural frame']
 
-def apply_briefs(scenes):
+def apply_briefs(scenes,seed=0):
  for i,scene in enumerate(scenes):
-  family,subject,still_water=FAMILIES[i%len(FAMILIES)]
+  family,subject,still_water=FAMILIES[(i+seed%len(FAMILIES))%len(FAMILIES)]
   scene['shot_family']=family
-  scene['composition_brief']=subject+', '+VIEWS[(i//len(FAMILIES))%len(VIEWS)]
+  scene['composition_brief']=subject+', '+VIEWS[(i//len(FAMILIES)+seed%len(VIEWS))%len(VIEWS)]
   if not still_water:scene['water_region']='none'
  return scenes

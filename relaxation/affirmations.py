@@ -135,7 +135,7 @@ def add_plan(out,plan):
     '8-15 relevant unique SEO tags, 3 different chapter titles at 00:00, 10:00 and 20:00, and an original CTR-minded 2-4 word thumbnail headline. '
     'Headline must express the specific emotional benefit of this episode and match its title and affirmation theme, not scenery/travel. Renderer adds SPOKEN AFFIRMATIONS. '
     'Write hook: 50-75 words, about thirty seconds, empathetic recognition of an everyday feeling, one believable reason to stay, and a gentle invitation into this particular session. No pressure, promises of transformation, or subscribe request. '
-    'Write thumbnail_visual: an original photorealistic editorial close-up of a calm adult woman, modest clothing, warm intimate side light, relaxed expression matching this episode emotion, soft rainy nature bokeh, subject on right and uncluttered dark left for text. Different appearance and composition each episode. No text in generated art. '
+    'Write thumbnail_visual: an original photorealistic nature photograph from this episode environment that conveys its emotional benefit through light and place. No person, face or character. One clear focal point on the right, such as a luminous garden opening or rain-wet flower beside reflective water, and uncluttered darker left for headline text. Use rich natural greens with a warm highlight, depth and realistic detail. Avoid generic centered rivers, heavy fog and visual clutter. Choose fresh composition every episode. No text in generated art. '
     'Do not write timestamps, hashtags, sound credits or guaranteed outcomes. Avoid copying these previous episode titles: '+json.dumps([dict(title=x.get('title',''),headline=x.get('thumbnail','')) for x in recent])+
     '. Already accepted sentences (do not repeat): '+json.dumps(lines)+'. Corrections: '+'; '.join(errors))
    if line_only:
@@ -184,7 +184,7 @@ def add_plan(out,plan):
  title=package['title']
  if not re.search(r'\b(SOOTHING|CALM|PEACEFUL|SERENE|TRANQUIL|DREAMY)\b',title):title='SOOTHING '+title
  if len(title)>95:raise ValueError('Affirmation title exceeds budget')
- plan['title']=title;plan['thumbnail'].update(headline=package['headline'].upper(),audio_label=LABEL,visual_prompt=package['thumbnail_visual'],source='thumbnail-source.png')
+ plan['title']=title;plan['thumbnail'].update(headline=package['headline'].upper(),audio_label=LABEL,visual_prompt=package['thumbnail_visual'],visual_style='nature-benefit-v3',source='thumbnail-source.png')
  plan['chapter_titles']=package['chapter_titles']
  from .production import chapter_text
  plan['chapters']=chapter_text(plan['chapter_titles'],1800)
