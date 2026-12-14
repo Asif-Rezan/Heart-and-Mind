@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image,ImageDraw,ImageFont,ImageChops
 from .art_style import negative_prompt
+from .model_download import load_model
 SECONDS=60;FPS=24;SIZE=(1280,720)
 RAIN_MODEL='cvssp/audioldm-s-full-v2';RAIN_REV='feeb3d14203495a4b6ac0893cbdedb2159b4819c'
 def seed(run,index):return int(hashlib.sha256(f'{run}:{index}'.encode()).hexdigest()[:8],16)%(2**31-1)
@@ -16,7 +17,7 @@ def image_pipeline():
  import torch
  from diffusers import DiffusionPipeline,DPMSolverMultistepScheduler
  torch.set_num_threads(min(4,os.cpu_count() or 2))
- p=DiffusionPipeline.from_pretrained(MODEL,revision=REVISION,torch_dtype=torch.float32,use_safetensors=True,trust_remote_code=False,token=False)
+ p=load_model(lambda: DiffusionPipeline.from_pretrained(MODEL,revision=REVISION,torch_dtype=torch.float32,use_safetensors=True,trust_remote_code=False,token=False))
  p.scheduler=DPMSolverMultistepScheduler.from_config(p.scheduler.config,algorithm_type='dpmsolver++',use_karras_sigmas=True)
  p.to('cpu');p.enable_attention_slicing();p.enable_vae_slicing()
  return p
@@ -48,8 +49,8 @@ def depth_mask(out,index,target):
  import torch
  from transformers import AutoImageProcessor,AutoModelForDepthEstimation
  model='depth-anything/Depth-Anything-V2-Small-hf';rev='5426e4f0f36572d16453bbda7a8389317b1bef99'
- proc=AutoImageProcessor.from_pretrained(model,revision=rev,token=False)
- net=AutoModelForDepthEstimation.from_pretrained(model,revision=rev,use_safetensors=True,token=False).eval()
+ proc=load_model(lambda: AutoImageProcessor.from_pretrained(model,revision=rev,token=False))
+ net=load_model(lambda: AutoModelForDepthEstimation.from_pretrained(model,revision=rev,use_safetensors=True,token=False)).eval()
  with Image.open(target) as im:
   inputs=proc(images=im.convert('RGB'),return_tensors='pt')
  with torch.inference_mode():d=net(**inputs).predicted_depth[0].numpy()
