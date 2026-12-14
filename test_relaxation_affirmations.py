@@ -210,3 +210,13 @@ class HookRepairTests(unittest.TestCase):
    self.assertTrue((Path(directory)/'affirmation-hook-repair.json').exists())
   self.assertEqual([r['text'] for r in result['affirmations']],lines())
   self.assertEqual(result['title'],package['title']);self.assertEqual(model.call_count,10)
+
+class NaturalHookTimingTests(unittest.TestCase):
+ def test_short_hook_does_not_require_artificial_slowdown(self):
+  speech=np.ones(a.RATE*15,dtype='float32')*.1
+  with patch('subprocess.run',side_effect=AssertionError('No stretch needed')):
+   fitted=a.fit_speech(speech,'hook')
+  np.testing.assert_array_equal(fitted,speech)
+ def test_excessively_long_hook_is_rejected(self):
+  with self.assertRaisesRegex(ValueError,'naturally'):
+   a.fit_speech(np.ones(a.RATE*45,dtype='float32'),'hook')

@@ -227,7 +227,8 @@ def fit_speech(audio,kind):
  import subprocess
  duration=len(audio)/RATE
  target=27 if kind=='hook' else 8.0
- if kind=='hook' or duration>8.5:
+ # Short hooks keep their natural pacing; the remaining opening slot stays quiet.
+ if (kind=='hook' and duration>29) or (kind!='hook' and duration>8.5):
   tempo=duration/target
   if not .70<=tempo<=1.30:raise ValueError('Speech cannot fit its slot naturally; shorten or regenerate script')
   result=subprocess.run(['ffmpeg','-v','error','-f','f32le','-ar',str(RATE),'-ac','1','-i','pipe:0','-af',f'atempo={tempo:.6f}','-f','f32le','pipe:1'],input=audio.tobytes(),capture_output=True,check=True,timeout=90)
@@ -243,7 +244,7 @@ def render_voice(out,speak=None):
   rows=([dict(start=0,text=plan['hook']['text'],kind='hook')]+[dict(row,kind='affirmation') for row in plan['affirmations']]) if plan.get('hook') else plan['affirmations']
   for i,row in enumerate(rows):
    max_seconds=29 if row.get('kind')=='hook' else (8.5 if plan['affirmation_mode']==MODE else 15)
-   cache=out/f'affirmation-{i:03d}.wav';identity=hashlib.sha256((row['text']+REVISION+VOICE+str(SPEED)+str(PITCH)+'mix-v2').encode()).hexdigest();receipt=cache.with_suffix('.json')
+   cache=out/f'affirmation-{i:03d}.wav';identity=hashlib.sha256((row['text']+REVISION+VOICE+str(SPEED)+str(PITCH)+'mix-v3-natural-hook').encode()).hexdigest();receipt=cache.with_suffix('.json')
    if cache.exists() and receipt.exists() and json.loads(receipt.read_text()).get('identity')==identity:
     audio,sr=sf.read(cache,dtype='float32')
     if sr!=RATE or audio.ndim!=1:raise ValueError('Cached speech format mismatch')
