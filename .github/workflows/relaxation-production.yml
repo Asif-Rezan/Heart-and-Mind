@@ -125,7 +125,7 @@ jobs:
         bash scripts/install-runner-packages.sh ffmpeg libsndfile1 espeak-ng
         pip install --no-cache-dir torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
         pip install --no-cache-dir -r requirements.txt -r requirements-affirmations.txt
-    - uses: actions/download-artifact@v4
+    - uses: ./.github/actions/download-artifact-retry
       with:
         name: long-plan
         path: output/relaxation-production
@@ -190,7 +190,7 @@ jobs:
         pip install --no-cache-dir -r requirements-relaxation.txt
 
         '
-    - uses: actions/download-artifact@v4
+    - uses: ./.github/actions/download-artifact-retry
       with:
         name: long-plan
         path: output/relaxation-production
@@ -250,7 +250,7 @@ jobs:
         pip install --no-cache-dir -r requirements.txt -r requirements-music-cpu.txt
 
         '
-    - uses: actions/download-artifact@v4
+    - uses: ./.github/actions/download-artifact-retry
       with:
         name: long-plan
         path: output/relaxation-production
@@ -284,7 +284,7 @@ jobs:
         pip install --no-cache-dir -r requirements-relaxation-render.txt
 
         '
-    - uses: actions/download-artifact@v4
+    - uses: ./.github/actions/download-artifact-retry
       with:
         name: long-plan
         path: output/relaxation-production
@@ -347,11 +347,11 @@ jobs:
         pip install -r requirements-relaxation-render.txt
 
         '
-    - uses: actions/download-artifact@v4
+    - uses: ./.github/actions/download-artifact-retry
       with:
         name: long-plan
         path: output/relaxation-production
-    - uses: actions/download-artifact@v4
+    - uses: ./.github/actions/download-artifact-retry
       with:
         pattern: long-image-*
         merge-multiple: true
@@ -383,19 +383,19 @@ jobs:
         pip install -r requirements-relaxation-render.txt
 
         '
-    - uses: actions/download-artifact@v4
+    - uses: ./.github/actions/download-artifact-retry
       with:
         name: long-plan
         path: output/relaxation-production
-    - uses: actions/download-artifact@v4
+    - uses: ./.github/actions/download-artifact-retry
       with:
         name: long-music
         path: output/relaxation-production
-    - uses: actions/download-artifact@v4
+    - uses: ./.github/actions/download-artifact-retry
       with:
         name: long-rain
         path: output/relaxation-production
-    - uses: actions/download-artifact@v4
+    - uses: ./.github/actions/download-artifact-retry
       with:
         name: long-voice
         path: output/relaxation-production
@@ -427,7 +427,7 @@ jobs:
         pip install -r requirements-relaxation-render.txt
 
         '
-    - uses: actions/download-artifact@v4
+    - uses: ./.github/actions/download-artifact-retry
       with:
         pattern: long-*
         merge-multiple: true
@@ -470,7 +470,7 @@ jobs:
         python-version: '3.12'
     - run: pip install -r requirements.txt
     - run: sudo apt-get update && bash scripts/install-runner-packages.sh ffmpeg
-    - uses: actions/download-artifact@v4
+    - uses: ./.github/actions/download-artifact-retry
       with:
         name: relaxation-episode-${{ github.run_id }}
         path: output/relaxation-production

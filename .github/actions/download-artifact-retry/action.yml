@@ -1,0 +1,38 @@
+name: Download artifacts with bounded transport retries
+description: Retry interrupted downloads using the same artifact identity.
+inputs:
+  name:
+    default: ''
+  pattern:
+    default: ''
+  path:
+    required: true
+  merge-multiple:
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      id: first
+      continue-on-error: true
+      with:
+        name: ${{ inputs.name }}
+        pattern: ${{ inputs.pattern }}
+        path: ${{ inputs.path }}
+        merge-multiple: ${{ inputs.merge-multiple }}
+    - uses: actions/download-artifact@v4
+      id: second
+      if: steps.first.outcome == 'failure'
+      continue-on-error: true
+      with:
+        name: ${{ inputs.name }}
+        pattern: ${{ inputs.pattern }}
+        path: ${{ inputs.path }}
+        merge-multiple: ${{ inputs.merge-multiple }}
+    - uses: actions/download-artifact@v4
+      if: steps.first.outcome == 'failure' && steps.second.outcome == 'failure'
+      with:
+        name: ${{ inputs.name }}
+        pattern: ${{ inputs.pattern }}
+        path: ${{ inputs.path }}
+        merge-multiple: ${{ inputs.merge-multiple }}
