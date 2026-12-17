@@ -469,7 +469,7 @@ jobs:
       with:
         python-version: '3.12'
     - run: pip install -r requirements.txt
-    - run: sudo apt-get update && bash scripts/install-runner-packages.sh ffmpeg
+    - run: bash scripts/install-runner-packages.sh ffmpeg
     - uses: ./.github/actions/download-artifact-retry
       with:
         name: relaxation-episode-${{ github.run_id }}

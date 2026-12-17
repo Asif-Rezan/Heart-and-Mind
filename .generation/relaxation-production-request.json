@@ -1,5 +1,5 @@
 {
-  "requested_at": "2026-12-17T05:04:35.762637+00:00",
-  "reason": "Fresh production with bounded artifact download retries after previous transport failure",
+  "requested_at": "2026-12-17T09:59:43.601663+00:00",
+  "reason": "Fresh full production after bounded IPv4 official Ubuntu mirror recovery fix",
   "publish": true
 }
