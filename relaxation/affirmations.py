@@ -51,7 +51,11 @@ def repair_packaging(data,recent,request,run,focus):
  schema=obj(title=text(95),headline=text(28))
  for attempt in range(3):
   prompt=('Rewrite ONLY title and thumbnail headline for this evening affirmation session. '
-   'Title must name affirmations, piano and rain and include one uppercase mood word: SOOTHING, CALM, PEACEFUL, SERENE, TRANQUIL or DREAMY. '
+   'Put the relevant primary search phrase (Evening Affirmations or Positive Affirmations) near the START of the title. '
+   'Follow it with this episode\'s specific believable emotional benefit, then piano and rain; include 30 minutes if it fits naturally within 95 characters. '
+   'Include one uppercase mood word: SOOTHING, CALM, PEACEFUL, SERENE, TRANQUIL or DREAMY, without starting every title with the same adjective. '
+   'Keep the same primary affirmation phrase used in the existing description: '+data.get('description','')[:240]+'. '
+   'Use natural readable wording, not a list of keywords. Never claim guaranteed sleep, cures, subliminal effects or outcomes absent from the actual script. '
    'Headline must be 2-4 words, no question mark, a specific believable emotional benefit. '
    'Explore '+focus+'. Invent different wording from ALL previous titles and headlines: '+json.dumps(recent)+
    '. Current rejected title/headline: '+json.dumps({k:data[k] for k in ('title','headline')}))
@@ -130,8 +134,19 @@ def add_plan(out,plan):
     'Same nature relaxation niche and this environment: '+plan['environment']+'. Theme: believable self-kindness, letting the day settle, small progress and patience. '
     f'Return exactly {count} NEW unique first-person sentences, each 5-12 words, gentle and credible. No commands to breathe/close eyes, no guarantees, medical cures, perfection, wealth or manifestation. '
     'An affirmation starts every TEN seconds after a thirty-second opening hook; keep sentences brief enough for a natural pause and never repeat one. '
-    'Also write SEO title clearly naming affirmations, piano and rain, with one uppercase mood word (SOOTHING, CALM, PEACEFUL, SERENE, TRANQUIL or DREAMY); '
-    'description opening explicitly says warm female spoken voice, piano and recorded rain; title/description fit evening unwinding, not all possible use cases. '
+    'Write a searchable, appealing title: place the relevant primary phrase Evening Affirmations or Positive Affirmations near the START, '
+    'then this episode\'s specific emotional benefit, and disclose piano and rain. Include 30 minutes when it fits naturally within 95 characters. '
+    'Use one uppercase mood word (SOOTHING, CALM, PEACEFUL, SERENE, TRANQUIL or DREAMY) naturally; vary the wording across episodes. '
+    'Write a unique listener-focused description of about 120-170 words, in 2-3 short paragraphs, within the schema character limit. '
+    'The first sentence must naturally include the SAME primary affirmation phrase as the title, the 30-minute duration, and this episode\'s specific theme or reason to listen. '
+    'Within the first two sentences explicitly disclose a warm female spoken voice with soft piano and recorded rain. '
+    'Lead with the viewer\'s evening need and believable emotional benefit, not production details or a scenic inventory. '
+    'Describe the actual script themes (self-kindness, small progress, patience) in natural language, with one or two relevant secondary phrases such as positive affirmations or evening relaxation. '
+    'Explain briefly how to listen: a short welcome, then a new affirmation every ten seconds with pauses to reflect. '
+    'Finish with one gentle theme-specific comment question and a brief invitation to subscribe to Heart and Mind for more evening affirmations. '
+    'Do not stuff keywords, repeat the title verbatim, repeat the same audio-format sentence, or list unrelated use cases. '
+    'No claims of curing anxiety, guaranteed sleep, healing frequencies, subliminal effects or instant transformation. '
+    'Keep the title and description truthful to the accepted script and this evening unwinding format. '
     '8-15 relevant unique SEO tags, 3 different chapter titles at 00:00, 10:00 and 20:00, and an original CTR-minded 2-4 word thumbnail headline. '
     'Headline must express the specific emotional benefit of this episode and match its title and affirmation theme, not scenery/travel. Renderer adds SPOKEN AFFIRMATIONS. '
     'Write hook: 50-75 words, about thirty seconds, empathetic recognition of an everyday feeling, one believable reason to stay, and a gentle invitation into this particular session. No pressure, promises of transformation, or subscribe request. '
@@ -188,7 +203,7 @@ def add_plan(out,plan):
  plan['chapter_titles']=package['chapter_titles']
  from .production import chapter_text
  plan['chapters']=chapter_text(plan['chapter_titles'],1800)
- plan['description']=package['description']+' A short opening welcome is followed by a fresh affirmation every ten seconds, with a deep warm female voice over continuous piano and rain.'+'\n\nChapters\n'+plan['chapters']+'\n\n#positiveaffirmations #eveningaffirmations #pianomusic #rainsounds\n\n'+plan['sound_credit']
+ plan['description']=package['description'].strip()+'\n\nChapters\n'+plan['chapters']+'\n\n#positiveaffirmations #eveningaffirmations #pianomusic #rainsounds\n\n'+plan['sound_credit']
  plan['tags']=package['tags'];plan['youtube']['snippet'].update(title=title,description=plan['description'],tags=plan['tags'])
  validate(plan);atomic(out/'plan.json',plan);atomic(out/'metadata.json',plan['youtube'])
  store.save(f'relaxation/production-drafts/{run}/plan.json',plan)
