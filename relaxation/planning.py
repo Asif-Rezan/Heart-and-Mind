@@ -66,7 +66,7 @@ def validate(data,history,seconds=60,image_count=6):
 
 def generate(out,run,seed_fn,seconds=60,image_count=6):
  from .store import Store
- from lyrics_cpu import request_story,MODEL_ID
+ from lyrics_cpu import request_story,MODEL_ID,StoryGenerationError
  from .wildlife import region_for,apply_wildlife
  wildlife_region=region_for(seed_fn(run,552))
  store=Store();key='relaxation/ideas.json';history=store.load(key,INITIAL_HISTORY)
@@ -118,6 +118,7 @@ def generate(out,run,seed_fn,seconds=60,image_count=6):
   prompt+=' Wildlife visual direction: this episode is set in '+wildlife_region[1]+'. Keep all animals geographically appropriate. Include calm, photorealistic wildlife encounters with correct anatomy and natural scale: '+', '.join(brief for _,brief in wildlife_region[2])+'. Alternate animal-focused scenes and beautiful scenery-only views. Domestic cats appear only in the outdoor forest-edge sanctuary garden, not deep wild habitat. No attacking poses, predation, distress, gore, scary snake close-ups, human-like expressions or mixed-continent animal collections. Animals are visual subjects only: the soundtrack remains piano and recorded rain, with no promised animal calls. Choose a compelling, truthful animal/scenic curiosity phrase for the thumbnail if appropriate.'
   planning_count=min(image_count,20) if seconds>60 else image_count
   schema=schema_for(seconds,planning_count)
+  prompt+=' Keep idea to ONE concise location/focal-subject phrase under 120 characters, not a paragraph. Keep every scene view under 180 characters.'
   errors=[];diagnostics=[]
   out.mkdir(parents=True,exist_ok=True)
   novelty_repair=False
@@ -151,8 +152,11 @@ def generate(out,run,seed_fn,seconds=60,image_count=6):
     diagnostics.append(dict(attempt=attempt+1,accepted=True))
     (out/'planning-diagnostics.json').write_text(json.dumps(diagnostics,indent=2))
     break
-   except (ValueError,ValidationError,KeyError,TypeError) as error:
-    if isinstance(error,ValidationError):
+   except (ValueError,ValidationError,KeyError,TypeError,StoryGenerationError) as error:
+    if isinstance(error,StoryGenerationError):
+     details=getattr(error,'details',{}) or {}
+     reason='AI JSON validation failed: '+json.dumps({k:details.get(k) for k in ('constraint','field','bound','actual_length')})+'. Rewrite the failing prose concisely; idea must be one short location phrase under 120 characters.'
+    elif isinstance(error,ValidationError):
      reason='Schema '+str(error.validator)+' at '+'.'.join(map(str,error.absolute_path))+': '+error.message[:200]
     elif isinstance(error,json.JSONDecodeError):reason='AI response was not valid JSON'
     elif isinstance(error,(KeyError,TypeError)):reason='AI package structure was incomplete'
@@ -188,7 +192,7 @@ def generate(out,run,seed_fn,seconds=60,image_count=6):
      identity=normalize(scene['view'])
      if identity not in previous:
       data['scenes'].append(scene);previous.add(identity);added+=1
-   except (ValueError,ValidationError):
+   except (ValueError,ValidationError,StoryGenerationError):
     print(json.dumps(dict(stage='view_batch_retry',attempt=calls,reason='invalid_scene_batch')),flush=True)
    stalled=0 if added else stalled+1
    save_progress()

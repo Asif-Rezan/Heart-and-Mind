@@ -68,3 +68,21 @@ class ConceptCandidateTests(unittest.TestCase):
   self.assertEqual(fresh_concept(request,[old],123,'South Asian forest'),fresh)
   self.assertEqual(len(calls),2);self.assertNotEqual(calls[0]['seed'],calls[1]['seed'])
   self.assertIn(old['concept_id'],calls[1]['messages'][0]['content'])
+
+class ModelFailureRecoveryTests(unittest.TestCase):
+ def test_schema_runtime_failure_retries_and_saves_measured_diagnostic(self):
+  from lyrics_cpu import StoryGenerationError
+  failure=StoryGenerationError('Invalid JSON',details={'constraint':'maxLength','field':'idea','bound':300,'actual_length':317},retryable=True)
+  with tempfile.TemporaryDirectory() as tmp,patch('relaxation.store.Store') as store,patch('lyrics_cpu.request_story',side_effect=[failure,{'choices':[{'message':{'content':json.dumps(package())}}]}]) as ai:
+   store.return_value.load.side_effect=[INITIAL_HISTORY,None]
+   result=generate(Path(tmp),'123',seed)
+   reports=json.loads((Path(tmp)/'planning-diagnostics.json').read_text())
+   self.assertEqual(len(reports),2);self.assertIn('317',reports[0]['reason'])
+   self.assertIn('under 120 characters',ai.call_args.args[1]['messages'][0]['content'])
+ def test_persistent_model_validation_failure_is_bounded_and_diagnosed(self):
+  from lyrics_cpu import StoryGenerationError
+  with tempfile.TemporaryDirectory() as tmp,patch('relaxation.store.Store') as store,patch('lyrics_cpu.request_story',side_effect=StoryGenerationError('Invalid JSON')) as ai:
+   store.return_value.load.side_effect=[INITIAL_HISTORY,None]
+   with self.assertRaisesRegex(ValueError,'failed validation'):generate(Path(tmp),'123',seed)
+   self.assertEqual(ai.call_count,3)
+   self.assertEqual(len(json.loads((Path(tmp)/'planning-diagnostics.json').read_text())),3)

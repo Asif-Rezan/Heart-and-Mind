@@ -1,6 +1,6 @@
 {
-  "requested_at": "2026-12-27T07:29:10.754837+00:00",
+  "requested_at": "2026-12-27T11:05:01.567980+00:00",
   "reason": "Owner requested fresh full generation after six-repository error audit and regression-tested recovery fixes",
   "publish": true,
-  "request": "bounded-recovery-full-production-2026-12-27T07:29:10.754837+00:00"
+  "request": "validated-planning-recovery-2026-12-27T11:05:01.567980+00:00"
 }

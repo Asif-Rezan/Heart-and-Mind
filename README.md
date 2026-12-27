@@ -181,3 +181,5 @@ Nature visual direction v3: thumbnail uses a fresh episode-related photographic 
 
 Public-model 429 recovery now honors Retry-After with bounded exponential waits and per-worker jitter. Affirmation title/headline repair includes rejected candidates and a distinct repair pass while keeping the accepted script.
 CPU text-runtime installation prefers the pinned official wheel and falls back to the same pinned release from the official PyPI source distribution when the wheel host fails. Both installation paths have time limits; permanent failures remain visible.
+
+Planning catches local-model schema failures, records the failed field and measured bound, and retries with a new seed and concise prose instructions. Scene-batch model validation failures also use bounded recovery rather than escaping without diagnostics.
