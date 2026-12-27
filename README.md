@@ -176,3 +176,8 @@ Generation recovery (2026-12-06): Repeated affirmation title/headline repair use
 Concept-only recovery now tries up to three independently seeded candidates, includes rejected candidates in feedback, and checks every candidate against full history. Duplicate protection remains enabled.
 
 Nature visual direction v3: thumbnail uses a fresh episode-related photographic nature focal point with clean dark text space instead of a mandatory human portrait. Keep the truthful spoken-affirmation label and episode-specific emotional benefit headline. Background shot families and camera layouts rotate by episode seed, with layered natural depth, realistic exposure and restrained highlights. CTR uplift requires analytics validation.
+
+### Bounded generation recovery
+
+Public-model 429 recovery now honors Retry-After with bounded exponential waits and per-worker jitter. Affirmation title/headline repair includes rejected candidates and a distinct repair pass while keeping the accepted script.
+CPU text-runtime installation prefers the pinned official wheel and falls back to the same pinned release from the official PyPI source distribution when the wheel host fails. Both installation paths have time limits; permanent failures remain visible.

@@ -1,5 +1,6 @@
 {
-  "requested_at": "2026-12-17T09:59:43.601663+00:00",
-  "reason": "Fresh full production after bounded IPv4 official Ubuntu mirror recovery fix",
-  "publish": true
+  "requested_at": "2026-12-27T07:29:10.754837+00:00",
+  "reason": "Owner requested fresh full generation after six-repository error audit and regression-tested recovery fixes",
+  "publish": true,
+  "request": "bounded-recovery-full-production-2026-12-27T07:29:10.754837+00:00"
 }

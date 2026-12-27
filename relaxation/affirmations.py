@@ -49,15 +49,17 @@ def repair_packaging(data,recent,request,run,focus):
  from .planning import obj,text
  from jsonschema import validate as check
  schema=obj(title=text(95),headline=text(28))
+ rejected=[]
  for attempt in range(3):
   prompt=('Rewrite ONLY title and thumbnail headline for this evening affirmation session. '
    'Title must name affirmations, piano and rain and include one uppercase mood word: SOOTHING, CALM, PEACEFUL, SERENE, TRANQUIL or DREAMY. '
    'Headline must be 2-4 words, no question mark, a specific believable emotional benefit. '
    'Explore '+focus+'. Invent different wording from ALL previous titles and headlines: '+json.dumps(recent)+
-   '. Current rejected title/headline: '+json.dumps({k:data[k] for k in ('title','headline')}))
+   f'. Repair pass {attempt+1}; rejected candidates: '+json.dumps(rejected)+'. Current rejected title/headline: '+json.dumps({k:data[k] for k in ('title','headline')}))
   seed=int(hashlib.sha256(f'{run}:packaging:{attempt}'.encode()).hexdigest()[:8],16)%(2**31-3)
   response=request('chat/completions',dict(messages=[dict(role='user',content=prompt)],response_format=dict(type='json_schema',json_schema=dict(schema=schema)),seed=seed,temperature=.95,max_completion_tokens=350,validation_attempts=2))
   value=json.loads(response['choices'][0]['message']['content']);check(value,schema)
+  rejected.append(value)
   if any(clean(value['title'])==clean(old.get('title','')) or clean(value['headline'])==clean(old.get('thumbnail','')) for old in recent):continue
   if not all(re.search(r'\b'+w+r'\b',value['title'],re.I) for w in ('affirmations','piano','rain')):continue
   if not re.search(r'\b(SOOTHING|CALM|PEACEFUL|SERENE|TRANQUIL|DREAMY)\b',value['title']):continue
